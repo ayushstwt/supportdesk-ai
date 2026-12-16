@@ -2,6 +2,7 @@ package com.ayushstwt.supportdesk.service;
 
 import com.ayushstwt.supportdesk.constants.ErrorMessages;
 import com.ayushstwt.supportdesk.exception.AiRateLimitException;
+import com.ayushstwt.supportdesk.exception.BaseException;
 import com.ayushstwt.supportdesk.exception.ServiceException;
 import com.openai.errors.RateLimitException;
 import java.util.function.Supplier;
@@ -17,6 +18,9 @@ final class LlmCalls {
         String reply;
         try {
             reply = call.get();
+        } catch (BaseException e) {
+            // Our own refusals, such as a blocked message or a used up limit, keep their code
+            throw e;
         } catch (RateLimitException e) {
             throw new AiRateLimitException(retryAfter(e), e);
         } catch (RuntimeException e) {

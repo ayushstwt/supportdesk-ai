@@ -37,6 +37,8 @@ public class ChatSessionService {
     private final ChatSessionRepository repository;
     private final TenantService tenantService;
     private final ConversationStore conversationStore;
+    private final AuditService auditService;
+    private final UsageService usageService;
     private final SessionProperties properties;
 
     public SessionResponse create(Long tenantId, String customerRef) {
@@ -121,6 +123,11 @@ public class ChatSessionService {
         List<UUID> purgeable = conversationStore.findPurgeable(now.minus(properties.memoryRetention()), now,
                 PURGE_BATCH);
         purgeable.forEach(conversationStore::delete);
+        int auditRows = auditService.purgeExpired();
+        int usageRows = usageService.purgeExpired();
+        if (auditRows > 0 || usageRows > 0) {
+            log.info("Removed {} old audit rows and {} old usage records", auditRows, usageRows);
+        }
         if (expired > 0 || !purgeable.isEmpty()) {
             log.info("Session sweep expired {} sessions and removed the messages of {}", expired, purgeable.size());
         }

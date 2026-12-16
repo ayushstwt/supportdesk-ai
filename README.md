@@ -52,6 +52,7 @@ It does not read `.env` files, so set the variables in your shell or IDE.
 | `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Send a message with conversation memory |
 | `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Message history, oldest first |
 | `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/close` | Close a session |
+| `GET /api/v1/tenants/{tenantId}/usage/today` | Tokens used today, limit and remaining |
 
 A chat `message` may be at most 4000 characters, on both the stateless and the session endpoint.
 
@@ -135,6 +136,63 @@ Keep the Spring AI version pinned. The `ai_session`, `ai_session_index` and `ai_
 created by `V3__chat_session.sql` and read directly by the application. Before upgrading, compare them
 with `org/springframework/ai/session/jdbc/schema-postgresql.sql` in the new `spring-ai-session-jdbc` jar,
 and add a new migration for any difference.
+
+## Safety, limits and audit
+
+Both chat endpoints run the same checks before the model is called: guardrail, then personal data
+masking, then the usage limit.
+
+### Guardrail
+
+A message that matches a block pattern is rejected with `400` `E007`. Nothing is sent to the model or
+saved in the conversation. The log names the rule, not the message. The default rules cover requests to
+ignore instructions or reveal the prompt, attempts to change the assistant's role, and fake knowledge
+delimiters. Patterns are easy to work around and can block innocent text, so treat them as one layer.
+The rules are `supportdesk.guardrail.block-patterns` in `application.yml`, each with a name and a pattern.
+Setting that list elsewhere replaces all of the defaults.
+
+### Personal data masking
+
+Email addresses, Indian mobile numbers, payment cards (Luhn checked), Aadhaar numbers (checksum
+checked) and PANs are replaced by `[EMAIL]`, `[PHONE]`, `[CARD]`, `[AADHAAR]` and `[PAN]` before the
+model or the conversation history sees them. Each type has a switch, such as `SUPPORTDESK_PII_PHONE`.
+
+Limits: the assistant cannot repeat a masked value back. A 10 digit number starting with 6 to 9 is taken
+for a phone number, even if it is an order number. Some long reference numbers pass a checksum by
+chance. Names and addresses are not detected, nor are other countries' phone formats. Text stored before
+masking was enabled is not changed. The system prompt and knowledge are not masked.
+
+### Usage limits
+
+| Plan | Variable | Default tokens per UTC day |
+|---|---|---|
+| `FREE` | `SUPPORTDESK_USAGE_FREE_DAILY_TOKEN_LIMIT` | 20000 |
+| `PRO` | `SUPPORTDESK_USAGE_PRO_DAILY_TOKEN_LIMIT` | 100000 |
+| `ENTERPRISE` | `SUPPORTDESK_USAGE_ENTERPRISE_DAILY_TOKEN_LIMIT` | 500000 |
+
+`-1` means unlimited. A tenant with any other plan value gets the `FREE` limit. These are defaults of
+this application, not Groq limits. Once the limit is reached, chat returns `429` `E006` with
+`Retry-After` set to the seconds until midnight UTC.
+
+The limit can be exceeded. It is checked before the call and the tokens are added after it, so the
+request that crosses the limit completes, and so does every other request already running at that time.
+
+The counts come from Groq. If it sends none, they are estimated, which leaves out reasoning tokens.
+A failed call counts as a request with no tokens. Blocked and limited calls are not counted.
+
+### Audit
+
+Every call that reaches these checks writes one `audit_log` row: tenant, session, action, outcome, error
+code, tokens, latency and the number of masked values. It holds no message, prompt or reply text.
+Requests refused earlier, such as a message to a closed session, have no row. If the row cannot be
+written, the chat still succeeds and a warning is logged.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SUPPORTDESK_AUDIT_RETENTION_DAYS` | 90 | How long audit rows are kept |
+| `SUPPORTDESK_USAGE_RETENTION_DAYS` | 400 | How long daily usage records are kept |
+
+The session sweep also removes rows older than these.
 
 ## Test
 

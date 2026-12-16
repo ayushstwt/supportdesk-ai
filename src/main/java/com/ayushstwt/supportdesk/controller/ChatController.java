@@ -35,6 +35,10 @@ public class ChatController {
             mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.TENANT_NOT_FOUND)))
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", content = @Content(
             mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.AI_UNAVAILABLE)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", content = @Content(
+            mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.MESSAGE_BLOCKED)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429", content = @Content(
+            mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.USAGE_LIMIT)))
     @PostMapping
     public ResponseEntity<ApiResponse<ChatResponse>> chat(@PathVariable Long tenantId,
             @Valid @RequestBody ChatRequest request) {

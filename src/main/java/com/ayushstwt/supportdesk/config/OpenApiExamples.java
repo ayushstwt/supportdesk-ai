@@ -52,6 +52,14 @@ public final class OpenApiExamples {
              "path":"/api/v1/tenants/1/sessions/3f2b8c1e-5d7a-4a57-9a55-0c6a9a1b2c3d/messages",
              "timestamp":"2026-12-16T10:15:30Z"}""";
 
+    public static final String MESSAGE_BLOCKED = """
+            {"status":"error","message":"Message blocked by guardrails","errorCode":"E007","data":null,
+             "path":"/api/v1/tenants/1/chat","timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String USAGE_LIMIT = """
+            {"status":"error","message":"Usage limit reached for this plan","errorCode":"E006","data":null,
+             "path":"/api/v1/tenants/1/chat","timestamp":"2026-12-16T10:15:30Z"}""";
+
     private OpenApiExamples() {
     }
 }

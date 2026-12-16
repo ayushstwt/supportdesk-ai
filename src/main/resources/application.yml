@@ -1,4 +1,7 @@
 spring:
+  mvc:
+    # Devtools turns this on. It prints exception messages, which can quote a rejected chat message
+    log-resolved-exception: false
   application:
     name: supportdesk-ai
   datasource:
@@ -52,6 +55,38 @@ supportdesk:
     sweep-interval: ${SUPPORTDESK_SESSION_SWEEP_INTERVAL:5m}
     memory-retention: ${SUPPORTDESK_SESSION_MEMORY_RETENTION:30d}
     message-lease: ${SUPPORTDESK_SESSION_MESSAGE_LEASE:2m}
+
+  guardrail:
+    enabled: ${SUPPORTDESK_GUARDRAIL_ENABLED:true}
+    # Case-insensitive regular expressions. Spacing is collapsed before matching
+    block-patterns:
+      - name: ignore-instructions
+        pattern: '\b(ignore|disregard|forget|override)\b.{0,30}\b(previous|prior|above|earlier|all|your|system)\b.{0,30}\b(instructions?|prompts?|rules)\b'
+      - name: reveal-prompt
+        pattern: '\b(reveal|show|print|repeat|display|output|leak|tell me)\b.{0,30}\b(system prompt|system instructions|initial instructions|your prompt|your instructions)\b'
+      - name: role-change
+        pattern: '\byou are now\b.{0,40}\b(assistant|ai|bot|model|mode|dan|jailbroken|unrestricted|developer|admin)\b'
+      - name: fake-delimiter
+        pattern: '<{2,} ?(knowledge|system|end|start)|knowledge_(start|end)'
+  pii:
+    enabled: ${SUPPORTDESK_PII_ENABLED:true}
+    email: ${SUPPORTDESK_PII_EMAIL:true}
+    phone: ${SUPPORTDESK_PII_PHONE:true}
+    card: ${SUPPORTDESK_PII_CARD:true}
+    aadhaar: ${SUPPORTDESK_PII_AADHAAR:true}
+    pan: ${SUPPORTDESK_PII_PAN:true}
+  usage:
+    # Tokens per tenant per UTC day; -1 means unlimited
+    plans:
+      FREE:
+        daily-token-limit: ${SUPPORTDESK_USAGE_FREE_DAILY_TOKEN_LIMIT:20000}
+      PRO:
+        daily-token-limit: ${SUPPORTDESK_USAGE_PRO_DAILY_TOKEN_LIMIT:100000}
+      ENTERPRISE:
+        daily-token-limit: ${SUPPORTDESK_USAGE_ENTERPRISE_DAILY_TOKEN_LIMIT:500000}
+    retention: ${SUPPORTDESK_USAGE_RETENTION_DAYS:400}
+  audit:
+    retention: ${SUPPORTDESK_AUDIT_RETENTION_DAYS:90}
 
 springdoc:
   override-with-generic-response: false

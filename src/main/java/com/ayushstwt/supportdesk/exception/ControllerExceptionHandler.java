@@ -55,6 +55,15 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
         return response.body(ApiResponse.error(error.name(), ex.getMessage(), request.getRequestURI()));
     }
 
+    @ExceptionHandler(UsageLimitException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUsageLimit(UsageLimitException ex, HttpServletRequest request) {
+        ErrorMessages error = ex.getErrorMessage();
+        log.warn("{}: {} on {}", error.name(), ex.getMessage(), request.getRequestURI());
+        return ResponseEntity.status(error.getHttpStatus())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.getRetryAfterSeconds()))
+                .body(ApiResponse.error(error.name(), ex.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConstraints(ConstraintViolationException ex,
                                                                HttpServletRequest request) {

@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -173,7 +174,7 @@ class KnowledgeIntegrationTest {
         create("Hours", "Open 9 to 6 on weekdays", "general", 2);
         create("Returns", "30 days with a receipt", "policy", 1);
         create("Warranty", "One year on all goods", "policy", 0);
-        when(llmClient.complete(anyString(), eq("hi"))).thenReturn("Hello!");
+        when(llmClient.complete(any(), anyString(), eq("hi"))).thenReturn("Hello!");
 
         mockMvc.perform(post(tenantUrl + "/chat").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"hi\"}"))
@@ -184,7 +185,7 @@ class KnowledgeIntegrationTest {
                 .andExpect(content().string(not(containsString("receipt"))));
 
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(llmClient).complete(prompt.capture(), eq("hi"));
+        verify(llmClient).complete(any(), prompt.capture(), eq("hi"));
         assertThat(prompt.getValue())
                 .contains("Open 9 to 6 on weekdays", "30 days with a receipt")
                 .doesNotContain("One year on all goods");

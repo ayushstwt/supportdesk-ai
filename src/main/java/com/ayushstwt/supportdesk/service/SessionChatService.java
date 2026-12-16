@@ -1,5 +1,6 @@
 package com.ayushstwt.supportdesk.service;
 
+import com.ayushstwt.supportdesk.advisor.AiCall;
 import com.ayushstwt.supportdesk.ai.LlmClient;
 import com.ayushstwt.supportdesk.dto.ChatResponse;
 import java.util.UUID;
@@ -23,7 +24,8 @@ public class SessionChatService {
         try {
             // Built on every turn, so knowledge and prompt changes apply to existing sessions
             SystemPrompt systemPrompt = promptService.buildSystemPrompt(tenantId);
-            String reply = completeTurn(lease, systemPrompt.text(), message);
+            AiCall call = AiCall.inSession(tenantId, lease.sessionId());
+            String reply = completeTurn(call, lease, systemPrompt.text(), message);
             sessionService.recordActivity(lease);
             KnowledgeContext knowledge = systemPrompt.knowledge();
             return new ChatResponse(reply, knowledge.usedCount(), knowledge.tokensUsed(), knowledge.truncated());
@@ -33,11 +35,11 @@ public class SessionChatService {
     }
 
     // The memory advisor stores the message before calling the model, so a failed call is undone
-    private String completeTurn(SessionLease lease, String systemPrompt, String message) {
+    private String completeTurn(AiCall call, SessionLease lease, String systemPrompt, String message) {
         long lastSequence = conversationStore.lastSequence(lease.conversationId());
         try {
             return LlmCalls.reply(
-                    () -> llmClient.complete(systemPrompt, message, lease.conversationId().toString()));
+                    () -> llmClient.complete(call, systemPrompt, message, lease.conversationId().toString()));
         } catch (RuntimeException failure) {
             try {
                 sessionService.discardTurn(lease, lastSequence);

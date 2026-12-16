@@ -17,6 +17,8 @@ class FakeGroq implements AutoCloseable {
     final List<String> requests = new CopyOnWriteArrayList<>();
     volatile int status = 200;
     volatile String reply = "Noted.";
+    /** Whether replies report 11 prompt and 7 completion tokens. */
+    volatile boolean reportUsage = true;
     /** When set, replies wait until the latch is opened. */
     volatile CountDownLatch gate;
 
@@ -45,8 +47,9 @@ class FakeGroq implements AutoCloseable {
             byte[] body = (code == 200 ? """
                     {"id":"1","object":"chat.completion","created":1,"model":"test-model","choices":[
                      {"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"%s",
-                     "reasoning":"HiddenReasoning about the reference data"}}]}"""
-                    .formatted(reply) : "{\"error\":{\"message\":\"down\",\"type\":\"x\"}}")
+                     "reasoning":"HiddenReasoning about the reference data"}}]%s}"""
+                    .formatted(reply, reportUsage
+                            ? ",\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":7,\"total_tokens\":18}" : "") : "{\"error\":{\"message\":\"down\",\"type\":\"x\"}}")
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(code, body.length);
@@ -65,6 +68,7 @@ class FakeGroq implements AutoCloseable {
         requests.clear();
         status = 200;
         reply = "Noted.";
+        reportUsage = true;
         gate = null;
     }
 

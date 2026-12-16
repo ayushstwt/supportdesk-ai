@@ -10,6 +10,8 @@ public enum ErrorMessages {
     E003(HttpStatus.GONE, "Chat session has expired"),
     E004(HttpStatus.UNPROCESSABLE_CONTENT, "Knowledge exceeds the %s limit of %s tokens"),
     E005(HttpStatus.BAD_REQUEST, "Validation failed"),
+    E006(HttpStatus.TOO_MANY_REQUESTS, "Usage limit reached for this plan"),
+    E007(HttpStatus.BAD_REQUEST, "Message blocked by guardrails"),
     E008(HttpStatus.BAD_GATEWAY, "AI provider is unavailable"),
     E009(HttpStatus.CONFLICT, "%s already exists"),
     E010(HttpStatus.NOT_FOUND, "Knowledge entry with id %s not found"),

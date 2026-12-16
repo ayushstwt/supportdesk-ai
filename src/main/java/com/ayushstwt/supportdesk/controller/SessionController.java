@@ -93,6 +93,10 @@ public class SessionController {
             mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.SESSION_EXPIRED)))
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", content = @Content(
             mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.AI_UNAVAILABLE)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", content = @Content(
+            mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.MESSAGE_BLOCKED)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429", content = @Content(
+            mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.USAGE_LIMIT)))
     @PostMapping("/{sessionId}/messages")
     public ResponseEntity<ApiResponse<ChatResponse>> send(@PathVariable Long tenantId,
             @PathVariable UUID sessionId, @Valid @RequestBody ChatRequest request) {

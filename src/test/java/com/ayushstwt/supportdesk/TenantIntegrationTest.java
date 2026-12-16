@@ -3,6 +3,7 @@ package com.ayushstwt.supportdesk;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -76,13 +77,13 @@ class TenantIntegrationTest {
     @Test
     void repliesAndReportsProviderFailure() throws Exception {
         String url = "/api/v1/tenants/" + createTenant("chat-me") + "/chat";
-        when(llmClient.complete(contains("Test Business"), eq("hi {there}"))).thenReturn("Hello!");
+        when(llmClient.complete(any(), contains("Test Business"), eq("hi {there}"))).thenReturn("Hello!");
 
         chat(url, "hi {there}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.reply").value("Hello!"));
 
-        when(llmClient.complete(anyString(), eq("fail"))).thenThrow(new RuntimeException("secret-endpoint down"));
+        when(llmClient.complete(any(), anyString(), eq("fail"))).thenThrow(new RuntimeException("secret-endpoint down"));
 
         chat(url, "fail")
                 .andExpect(status().isBadGateway())
