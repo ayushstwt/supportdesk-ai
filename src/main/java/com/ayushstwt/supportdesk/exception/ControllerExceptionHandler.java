@@ -108,7 +108,7 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
             log.error("Unexpected error on {}", path, ex);
             response = ApiResponse.error(INTERNAL_ERROR, UNEXPECTED_MESSAGE, path);
         } else {
-            log.warn("{} on {}: {}", status.value(), path, ex.getMessage());
+            log.warn("{} on {}: {}", status.value(), path, ex.getClass().getSimpleName());
             String code = status == HttpStatus.BAD_REQUEST ? ErrorMessages.E005.name() : status.name();
             response = ApiResponse.error(code, status.getReasonPhrase(), path);
         }

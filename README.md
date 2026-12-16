@@ -46,6 +46,17 @@ It does not read `.env` files, so set the variables in your shell or IDE.
 | `DELETE /api/v1/tenants/{tenantId}/knowledge/{entryId}` | Delete an entry |
 | `GET /api/v1/tenants/{tenantId}/knowledge/preview` | Show what goes into the prompt |
 | `POST /api/v1/tenants/{tenantId}/chat` | Send one message (no conversation memory) |
+| `POST /api/v1/tenants/{tenantId}/sessions` | Start a chat session |
+| `GET /api/v1/tenants/{tenantId}/sessions` | List sessions, optionally by `status` and `customerRef` |
+| `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}` | Get a session |
+| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Send a message with conversation memory |
+| `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Message history, oldest first |
+| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/close` | Close a session |
+
+A chat `message` may be at most 4000 characters, on both the stateless and the session endpoint.
+
+**There is no authentication yet.** Anyone who can reach the API can use every tenant's data, including
+chat histories. Do not expose it publicly. Tenant API keys will come later.
 
 If Groq fails, chat returns `502` with error code `E008`. When Groq is rate limiting, the message
 asks you to retry, and the `Retry-After` header is set if Groq sent one.
@@ -83,6 +94,47 @@ $env:SUPPORTDESK_KNOWLEDGE_MAX_STUFFED_TOKENS = "40"
 ```
 
 The built knowledge is cached in memory per tenant and cleared on every change.
+
+## Chat sessions
+
+A session keeps its conversation in Postgres, so it survives restarts. `sessionId` is a UUID. The model
+receives the current system prompt and knowledge, the last messages of the session, and the new message.
+The system prompt and knowledge are rebuilt on every turn and never stored.
+Only the visible text of a reply is stored. A reasoning model's reasoning is discarded, because it can
+quote the prompt and knowledge, and Groq rejects a request that sends it back.
+
+| Status | Meaning | A new message returns |
+|---|---|---|
+| `ACTIVE` | Usable | a reply |
+| `CLOSED` | Closed through the API | `409` `E011` |
+| `EXPIRED` | Idle longer than the timeout | `410` `E003` |
+
+Closed and expired sessions and their history stay readable until the retention period has passed.
+After that a background sweep deletes their messages. The session record itself is kept.
+
+**One message at a time.** A request takes a lease on its session before calling the model. A second
+message that arrives meanwhile gets `409` `E012`; retry it after the first one finishes. The lease
+expires, so a crashed request cannot block a session. It works across several application instances.
+If the model call fails or returns nothing, the message is removed from the history, so it can be sent
+again. If the application stops during a call, that message stays without a reply.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SUPPORTDESK_SESSION_IDLE_TIMEOUT` | `30m` | Inactivity before a session expires |
+| `SUPPORTDESK_SESSION_MEMORY_WINDOW_MESSAGES` | `10` | Earlier messages sent to the model (whole turns) |
+| `SUPPORTDESK_SESSION_SWEEP_INTERVAL` | `5m` | Pause between background sweeps |
+| `SUPPORTDESK_SESSION_MEMORY_RETENTION` | `30d` | How long messages are kept after a session ends |
+| `SUPPORTDESK_SESSION_MESSAGE_LEASE` | `2m` | Longest time one message may hold a session |
+
+Keep the lease longer than the model call can take, including retries. The window limits the number of
+messages, not tokens, so long conversations make larger requests.
+
+### Upgrading Spring AI
+
+Keep the Spring AI version pinned. The `ai_session`, `ai_session_index` and `ai_session_event` tables are
+created by `V3__chat_session.sql` and read directly by the application. Before upgrading, compare them
+with `org/springframework/ai/session/jdbc/schema-postgresql.sql` in the new `spring-ai-session-jdbc` jar,
+and add a new migration for any difference.
 
 ## Test
 

@@ -7,11 +7,14 @@ import org.springframework.http.HttpStatus;
 public enum ErrorMessages {
     E001(HttpStatus.NOT_FOUND, "Tenant with id %s not found"),
     E002(HttpStatus.NOT_FOUND, "Chat session with id %s not found"),
+    E003(HttpStatus.GONE, "Chat session has expired"),
     E004(HttpStatus.UNPROCESSABLE_CONTENT, "Knowledge exceeds the %s limit of %s tokens"),
     E005(HttpStatus.BAD_REQUEST, "Validation failed"),
     E008(HttpStatus.BAD_GATEWAY, "AI provider is unavailable"),
     E009(HttpStatus.CONFLICT, "%s already exists"),
-    E010(HttpStatus.NOT_FOUND, "Knowledge entry with id %s not found");
+    E010(HttpStatus.NOT_FOUND, "Knowledge entry with id %s not found"),
+    E011(HttpStatus.CONFLICT, "Chat session is closed"),
+    E012(HttpStatus.CONFLICT, "Another message is being processed for this session");
 
     private final HttpStatus httpStatus;
     private final String message;

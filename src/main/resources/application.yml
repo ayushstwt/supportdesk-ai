@@ -46,5 +46,12 @@ supportdesk:
     max-total-tokens-per-tenant: ${SUPPORTDESK_KNOWLEDGE_MAX_TOTAL_TOKENS_PER_TENANT:20000}
     max-entry-tokens: ${SUPPORTDESK_KNOWLEDGE_MAX_ENTRY_TOKENS:1000}
 
+  session:
+    idle-timeout: ${SUPPORTDESK_SESSION_IDLE_TIMEOUT:30m}
+    memory-window-messages: ${SUPPORTDESK_SESSION_MEMORY_WINDOW_MESSAGES:10}
+    sweep-interval: ${SUPPORTDESK_SESSION_SWEEP_INTERVAL:5m}
+    memory-retention: ${SUPPORTDESK_SESSION_MEMORY_RETENTION:30d}
+    message-lease: ${SUPPORTDESK_SESSION_MESSAGE_LEASE:2m}
+
 springdoc:
   override-with-generic-response: false
