@@ -1,0 +1,8 @@
+# Layered over the main application.yml. Dummy values only: tests never call Groq.
+spring:
+  ai:
+    openai:
+      base-url: http://localhost:9/openai/v1
+      api-key: test-key
+      chat:
+        model: test-model

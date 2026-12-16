@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: 'postgres:17-alpine'
+    environment:
+      POSTGRES_DB: supportdesk
+      POSTGRES_USER: ${DB_USERNAME:-supportdesk}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-supportdesk}
+    ports:
+      - '5432:5432'

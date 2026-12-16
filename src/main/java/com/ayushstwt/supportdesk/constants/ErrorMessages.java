@@ -1,0 +1,25 @@
+package com.ayushstwt.supportdesk.constants;
+
+import lombok.Getter;
+import org.springframework.http.HttpStatus;
+
+@Getter
+public enum ErrorMessages {
+    E001(HttpStatus.NOT_FOUND, "Tenant with id %s not found"),
+    E002(HttpStatus.NOT_FOUND, "Chat session with id %s not found"),
+    E005(HttpStatus.BAD_REQUEST, "Validation failed"),
+    E008(HttpStatus.BAD_GATEWAY, "AI provider is unavailable"),
+    E009(HttpStatus.CONFLICT, "%s already exists");
+
+    private final HttpStatus httpStatus;
+    private final String message;
+
+    ErrorMessages(HttpStatus httpStatus, String message) {
+        this.httpStatus = httpStatus;
+        this.message = message;
+    }
+
+    public String format(Object... args) {
+        return String.format(message, args);
+    }
+}
