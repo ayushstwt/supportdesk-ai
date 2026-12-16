@@ -6,3 +6,6 @@ spring:
       api-key: test-key
       chat:
         model: test-model
+supportdesk:
+  security:
+    admin-api-key: test-admin-key-0123456789abcdefghij

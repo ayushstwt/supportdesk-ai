@@ -4,6 +4,7 @@ import com.ayushstwt.supportdesk.config.OpenApiExamples;
 import com.ayushstwt.supportdesk.dto.ApiResponse;
 import com.ayushstwt.supportdesk.dto.PageMetadata;
 import com.ayushstwt.supportdesk.dto.TenantCreateRequest;
+import com.ayushstwt.supportdesk.dto.TenantCreatedResponse;
 import com.ayushstwt.supportdesk.dto.TenantResponse;
 import com.ayushstwt.supportdesk.service.TenantService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,15 +37,15 @@ public class TenantController {
 
     private final TenantService tenantService;
 
-    @Operation(summary = "Create a tenant")
+    @Operation(summary = "Create a tenant (admin only); the response shows its first API key once")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", useReturnTypeSchema = true)
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", content = @Content(
             mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.VALIDATION_FAILED)))
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", content = @Content(
             mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.ALREADY_EXISTS)))
     @PostMapping
-    public ResponseEntity<ApiResponse<TenantResponse>> create(@Valid @RequestBody TenantCreateRequest request) {
-        TenantResponse created = tenantService.create(request);
+    public ResponseEntity<ApiResponse<TenantCreatedResponse>> create(@Valid @RequestBody TenantCreateRequest request) {
+        TenantCreatedResponse created = tenantService.create(request);
         return ResponseEntity.created(URI.create("/api/v1/tenants/" + created.id()))
                 .body(ApiResponse.success("Tenant created successfully", created));
     }

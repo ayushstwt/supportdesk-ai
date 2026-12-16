@@ -2,6 +2,7 @@ package com.ayushstwt.supportdesk.service;
 
 import com.ayushstwt.supportdesk.constants.ErrorMessages;
 import com.ayushstwt.supportdesk.dto.TenantCreateRequest;
+import com.ayushstwt.supportdesk.dto.TenantCreatedResponse;
 import com.ayushstwt.supportdesk.dto.TenantResponse;
 import com.ayushstwt.supportdesk.entity.Tenant;
 import com.ayushstwt.supportdesk.exception.ResourceAlreadyExistException;
@@ -20,9 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenantService {
 
     private final TenantRepository tenantRepository;
+    private final ApiKeyService apiKeyService;
 
     @Transactional
-    public TenantResponse create(TenantCreateRequest request) {
+    public TenantCreatedResponse create(TenantCreateRequest request) {
         if (tenantRepository.existsBySlug(request.slug())) {
             throw slugTaken(request.slug());
         }
@@ -31,11 +33,14 @@ public class TenantService {
         tenant.setSlug(request.slug());
         tenant.setPlan(request.plan());
         try {
-            return TenantResponse.from(tenantRepository.saveAndFlush(tenant));
+            tenantRepository.saveAndFlush(tenant);
         } catch (DataIntegrityViolationException e) {
             // Lost a race, or the slug belongs to a soft-deleted tenant
             throw slugTaken(request.slug());
         }
+        // Same transaction: a tenant is never left without its first key
+        return TenantCreatedResponse.from(TenantResponse.from(tenant),
+                apiKeyService.create(tenant.getId(), "default", null));
     }
 
     public TenantResponse get(Long tenantId) {

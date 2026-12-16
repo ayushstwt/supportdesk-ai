@@ -24,7 +24,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Runs the real client against a local stand-in for Groq. */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestAdminAccess.class})
 @SpringBootTest(properties = "spring.ai.openai.max-retries=0")
 @AutoConfigureMockMvc
 class GroqProviderTest {

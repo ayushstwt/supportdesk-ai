@@ -33,7 +33,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestAdminAccess.class})
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(properties = {
         "spring.ai.openai.max-retries=0",

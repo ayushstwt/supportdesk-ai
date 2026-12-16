@@ -16,7 +16,11 @@ public enum ErrorMessages {
     E009(HttpStatus.CONFLICT, "%s already exists"),
     E010(HttpStatus.NOT_FOUND, "Knowledge entry with id %s not found"),
     E011(HttpStatus.CONFLICT, "Chat session is closed"),
-    E012(HttpStatus.CONFLICT, "Another message is being processed for this session");
+    E012(HttpStatus.CONFLICT, "Another message is being processed for this session"),
+    E013(HttpStatus.UNAUTHORIZED, "Authentication required or API key invalid"),
+    E014(HttpStatus.FORBIDDEN, "Not allowed to access this tenant"),
+    E015(HttpStatus.CONFLICT, "An API key cannot revoke itself"),
+    E016(HttpStatus.NOT_FOUND, "API key with id %s not found");
 
     private final HttpStatus httpStatus;
     private final String message;

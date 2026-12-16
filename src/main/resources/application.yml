@@ -56,6 +56,15 @@ supportdesk:
     memory-retention: ${SUPPORTDESK_SESSION_MEMORY_RETENTION:30d}
     message-lease: ${SUPPORTDESK_SESSION_MESSAGE_LEASE:2m}
 
+  security:
+    # Required, at least 32 characters. Sent as X-Admin-Key
+    admin-api-key: ${SUPPORTDESK_ADMIN_API_KEY:}
+  cors:
+    # Comma separated browser origins; empty allows none
+    allowed-origins: ${SUPPORTDESK_CORS_ALLOWED_ORIGINS:}
+  docs:
+    # Swagger UI and /v3/api-docs without a key. Switch off in production
+    public: ${SUPPORTDESK_DOCS_PUBLIC:true}
   guardrail:
     enabled: ${SUPPORTDESK_GUARDRAIL_ENABLED:true}
     # Case-insensitive regular expressions. Spacing is collapsed before matching

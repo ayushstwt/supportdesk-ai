@@ -60,6 +60,22 @@ public final class OpenApiExamples {
             {"status":"error","message":"Usage limit reached for this plan","errorCode":"E006","data":null,
              "path":"/api/v1/tenants/1/chat","timestamp":"2026-12-16T10:15:30Z"}""";
 
+    public static final String UNAUTHORIZED = """
+            {"status":"error","message":"Authentication required or API key invalid","errorCode":"E013","data":null,
+             "path":"/api/v1/tenants/1","timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String FORBIDDEN = """
+            {"status":"error","message":"Not allowed to access this tenant","errorCode":"E014","data":null,
+             "path":"/api/v1/tenants/2","timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String OWN_API_KEY = """
+            {"status":"error","message":"An API key cannot revoke itself","errorCode":"E015","data":null,
+             "path":"/api/v1/tenants/1/api-keys/1","timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String API_KEY_NOT_FOUND = """
+            {"status":"error","message":"API key with id 9 not found","errorCode":"E016","data":null,
+             "path":"/api/v1/tenants/1/api-keys/9","timestamp":"2026-12-16T10:15:30Z"}""";
+
     private OpenApiExamples() {
     }
 }

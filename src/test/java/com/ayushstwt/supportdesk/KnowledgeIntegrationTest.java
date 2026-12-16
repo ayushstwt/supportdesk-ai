@@ -40,7 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** Small limits: each short entry below is estimated at 9 tokens. */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestAdminAccess.class})
 @SpringBootTest(properties = {
         "supportdesk.knowledge.max-entry-tokens=50",
         "supportdesk.knowledge.max-total-tokens-per-tenant=100",

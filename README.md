@@ -15,16 +15,26 @@ OpenAI-compatible API.
 ```powershell
 $env:GROQ_API_KEY = "<your key>"
 $env:GROQ_MODEL = "openai/gpt-oss-120b"
+
+# Required: at least 32 characters. Keep it somewhere safe
+$bytes = [byte[]]::new(32)
+[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$env:SUPPORTDESK_ADMIN_API_KEY = [Convert]::ToBase64String($bytes)
+
 .\mvnw spring-boot:run
 ```
 
 Spring Boot starts Postgres from `compose.yaml`. Swagger UI is at http://localhost:8080/swagger-ui.html.
 
-The application also starts without these variables; only the chat endpoint fails (E008).
+The application does not start without `SUPPORTDESK_ADMIN_API_KEY`. It does start without the Groq
+variables; then only the chat endpoints fail (E008).
 It does not read `.env` files, so set the variables in your shell or IDE.
 
 | Variable | Purpose | Default |
 |---|---|---|
+| `SUPPORTDESK_ADMIN_API_KEY` | Admin key, at least 32 characters (required) | none |
+| `SUPPORTDESK_DOCS_PUBLIC` | Swagger UI and `/v3/api-docs` without a key | `true` |
+| `SUPPORTDESK_CORS_ALLOWED_ORIGINS` | Browser origins that may call the API, comma separated | none |
 | `GROQ_API_KEY` | Groq API key | none |
 | `GROQ_MODEL` | Model ID, see [Groq models](https://console.groq.com/docs/models) | none |
 | `GROQ_BASE_URL` | API base URL, including `/v1` | `https://api.groq.com/openai/v1` |
@@ -34,9 +44,12 @@ It does not read `.env` files, so set the variables in your shell or IDE.
 
 | Method and path | Purpose |
 |---|---|
-| `POST /api/v1/tenants` | Create a tenant |
-| `GET /api/v1/tenants` | List tenants |
+| `POST /api/v1/tenants` | Create a tenant and its first API key (admin) |
+| `GET /api/v1/tenants` | List tenants (admin) |
 | `GET /api/v1/tenants/{tenantId}` | Get a tenant |
+| `POST /api/v1/tenants/{tenantId}/api-keys` | Create an API key |
+| `GET /api/v1/tenants/{tenantId}/api-keys` | List API keys, without their secrets |
+| `DELETE /api/v1/tenants/{tenantId}/api-keys/{keyId}` | Revoke an API key |
 | `PUT /api/v1/tenants/{tenantId}/prompt-config` | Save the prompt configuration |
 | `GET /api/v1/tenants/{tenantId}/prompt-config` | Get the prompt configuration |
 | `POST /api/v1/tenants/{tenantId}/knowledge` | Add a knowledge entry |
@@ -56,11 +69,55 @@ It does not read `.env` files, so set the variables in your shell or IDE.
 
 A chat `message` may be at most 4000 characters, on both the stateless and the session endpoint.
 
-**There is no authentication yet.** Anyone who can reach the API can use every tenant's data, including
-chat histories. Do not expose it publicly. Tenant API keys will come later.
+Every endpoint needs a key, see [Access control](#access-control).
 
 If Groq fails, chat returns `502` with error code `E008`. When Groq is rate limiting, the message
 asks you to retry, and the `Retry-After` header is set if Groq sent one.
+
+## Access control
+
+| Who | Header | May call |
+|---|---|---|
+| Operator | `X-Admin-Key` | Everything, including creating and listing tenants |
+| Tenant | `X-API-Key` | Everything under `/api/v1/tenants/{its own id}` |
+
+`GET /actuator/health` is public, and so is the API documentation unless `SUPPORTDESK_DOCS_PUBLIC` is
+`false`. Everything else is refused. In Swagger UI, use the Authorize button.
+
+A missing, wrong, revoked or expired key gets `401` `E013`, always with the same body. A valid key on
+another tenant's path gets `403` `E014`, whether or not that tenant exists.
+
+### Tenant keys
+
+A key looks like `sd_<8 characters>_<secret>`. It is shown once, in the response that creates it. Only its
+SHA-256 hash is stored, so a lost key cannot be recovered: create a new one. A tenant can have several
+keys, each with a label and an optional expiry. `lastUsedAt` is accurate to about a minute.
+
+Tenants created before keys existed have none. The admin creates their first one:
+
+```powershell
+$headers = @{ "X-Admin-Key" = $env:SUPPORTDESK_ADMIN_API_KEY }
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/tenants/1/api-keys" `
+  -Headers $headers -ContentType "application/json" -Body '{"label":"backend"}'
+```
+
+### Rotating keys
+
+Tenant key: create a new key, move your application to it, check in the list that the old key is no
+longer used, then revoke the old one with the new one. A key cannot revoke itself (`E015`).
+
+A leaked tenant key can create further keys and revoke the others. After a leak, have the admin list the
+tenant's keys, create a new one and revoke every other.
+
+Admin key: set a new `SUPPORTDESK_ADMIN_API_KEY` and restart. There is only one, so the old one stops
+working at once.
+
+### Known limits
+
+- Failed authentication attempts are not throttled yet.
+- A tenant key gives full access to the tenant. **Never put it in public website or mobile app code.**
+  A restricted public widget token is planned.
+- Keys travel in headers, so use HTTPS outside your own machine.
 
 ## Knowledge base
 

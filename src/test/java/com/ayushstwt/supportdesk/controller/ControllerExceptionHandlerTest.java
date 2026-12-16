@@ -1,5 +1,11 @@
 package com.ayushstwt.supportdesk.controller;
 
+import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
+import com.ayushstwt.supportdesk.TestAdminAccess;
+import com.ayushstwt.supportdesk.security.SecurityConfig;
+import com.ayushstwt.supportdesk.security.SecurityErrorWriter;
+import com.ayushstwt.supportdesk.service.ApiKeyService;
+import org.springframework.context.annotation.Import;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
@@ -21,13 +27,18 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(TenantController.class)
+@WebMvcTest(controllers = TenantController.class,
+        excludeAutoConfiguration = UserDetailsServiceAutoConfiguration.class)
+@Import({SecurityConfig.class, SecurityErrorWriter.class, TestAdminAccess.class})
 class ControllerExceptionHandlerTest {
 
     @Autowired
     private MockMvc mockMvc;
     @MockitoBean
     private TenantService tenantService;
+
+    @MockitoBean
+    private ApiKeyService apiKeyService;
 
     @Test
     void returns404ForMissingTenant() throws Exception {
@@ -72,7 +83,7 @@ class ControllerExceptionHandlerTest {
     @Test
     void keepsSpringClientErrorStatuses() throws Exception {
         mockMvc.perform(delete("/api/v1/tenants/1")).andExpect(status().isMethodNotAllowed());
-        mockMvc.perform(get("/api/v1/unknown")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/tenants/1/unknown")).andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/tenants/abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("E005"));
