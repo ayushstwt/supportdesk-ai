@@ -10,6 +10,12 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  cache:
+    type: caffeine
+    cache-names: knowledgeContext
+    caffeine:
+      # The expiry covers changes made by another instance or directly in the database
+      spec: maximumSize=1000,expireAfterWrite=10m
   jackson:
     property-naming-strategy: LOWER_CAMEL_CASE
   ai:
@@ -33,6 +39,12 @@ spring:
       repository:
         jdbc:
           initialize-schema: never
+
+supportdesk:
+  knowledge:
+    max-stuffed-tokens: ${SUPPORTDESK_KNOWLEDGE_MAX_STUFFED_TOKENS:3000}
+    max-total-tokens-per-tenant: ${SUPPORTDESK_KNOWLEDGE_MAX_TOTAL_TOKENS_PER_TENANT:20000}
+    max-entry-tokens: ${SUPPORTDESK_KNOWLEDGE_MAX_ENTRY_TOKENS:1000}
 
 springdoc:
   override-with-generic-response: false

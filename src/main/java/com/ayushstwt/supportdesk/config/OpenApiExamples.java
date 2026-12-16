@@ -20,6 +20,18 @@ public final class OpenApiExamples {
             {"status":"error","message":"AI provider is unavailable","errorCode":"E008","data":null,
              "path":"/api/v1/tenants/1/chat","timestamp":"2026-12-16T10:15:30Z"}""";
 
+    public static final String TITLE_EXISTS = """
+            {"status":"error","message":"Knowledge entry with title Opening hours already exists","errorCode":"E009",
+             "data":null,"path":"/api/v1/tenants/1/knowledge","timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String KNOWLEDGE_LIMIT = """
+            {"status":"error","message":"Knowledge exceeds the per-entry limit of 1000 tokens","errorCode":"E004",
+             "data":null,"path":"/api/v1/tenants/1/knowledge","timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String ENTRY_NOT_FOUND = """
+            {"status":"error","message":"Knowledge entry with id 42 not found","errorCode":"E010","data":null,
+             "path":"/api/v1/tenants/1/knowledge/42","timestamp":"2026-12-16T10:15:30Z"}""";
+
     private OpenApiExamples() {
     }
 }

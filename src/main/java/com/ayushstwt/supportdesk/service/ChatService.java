@@ -19,10 +19,10 @@ public class ChatService {
     private final LlmClient llmClient;
 
     public ChatResponse chat(Long tenantId, String message) {
-        String systemPrompt = promptService.buildSystemPrompt(tenantId);
+        SystemPrompt systemPrompt = promptService.buildSystemPrompt(tenantId);
         String reply;
         try {
-            reply = llmClient.complete(systemPrompt, message);
+            reply = llmClient.complete(systemPrompt.text(), message);
         } catch (RateLimitException e) {
             throw new AiRateLimitException(retryAfter(e), e);
         } catch (RuntimeException e) {
@@ -31,7 +31,8 @@ public class ChatService {
         if (!StringUtils.hasText(reply)) {
             throw new ServiceException(ErrorMessages.E008);
         }
-        return new ChatResponse(reply);
+        KnowledgeContext knowledge = systemPrompt.knowledge();
+        return new ChatResponse(reply, knowledge.usedCount(), knowledge.tokensUsed(), knowledge.truncated());
     }
 
     // Only a delay in seconds or an HTTP date is passed on to the client

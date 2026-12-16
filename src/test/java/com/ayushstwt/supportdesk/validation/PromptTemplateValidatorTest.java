@@ -13,13 +13,13 @@ class PromptTemplateValidatorTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {PromptService.DEFAULT_TEMPLATE, "No variables", "{tone} {tone}"})
+    @ValueSource(strings = {PromptService.DEFAULT_TEMPLATE, "No variables", "{tone} {tone}", "A {knowledge} B"})
     void acceptsKnownVariables(String template) {
         assertThat(validator.isValid(template, null)).isTrue();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Hello {", "Hello {name}", "{tone.length}", "{ tone }", "{{tone}}"})
+    @ValueSource(strings = {"Hello {", "Hello {name}", "{tone.length}", "{ tone }", "{{tone}}", "{knowledge} {knowledge}"})
     void rejectsStrayBracesAndUnknownVariables(String template) {
         assertThat(validator.isValid(template, null)).isFalse();
     }

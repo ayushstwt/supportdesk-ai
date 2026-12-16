@@ -14,7 +14,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface ValidPromptTemplate {
 
-    String message() default "may only use the variables businessName, tone, language and rules in curly braces";
+    String message() default "may only use the variables businessName, tone, language, rules and knowledge (once) in curly braces";
 
     Class<?>[] groups() default {};
 

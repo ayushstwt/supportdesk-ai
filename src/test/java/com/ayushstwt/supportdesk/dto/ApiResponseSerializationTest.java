@@ -17,7 +17,8 @@ class ApiResponseSerializationTest {
         List<Object> payloads = List.of(
                 new TenantResponse(1L, "Acme", "acme", "FREE", time, time),
                 new PromptConfigResponse(1L, "calm", "English", "{tone}", null, true),
-                new ChatResponse("Hello"));
+                new ChatResponse("Hello", 1, 10, false),
+                new KnowledgeEntryResponse(1L, 1L, "Hours", "9 to 6", "general", 0, 5, time, time));
 
         for (Object payload : payloads) {
             String json = jsonMapper.writeValueAsString(ApiResponse.success("ok", payload));
