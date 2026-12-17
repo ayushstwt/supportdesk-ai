@@ -1,46 +1,81 @@
 # SupportDesk AI
 
-Backend for tenant-specific customer support chat. Java 21, Spring Boot, Spring AI and Postgres.
-Chat replies come from a model hosted on [Groq](https://console.groq.com), called through its
-OpenAI-compatible API.
+Multi-tenant backend for AI customer support chat, built with Spring Boot and Spring AI.
 
-## Requirements
+[![CI](https://github.com/ayushstwt/supportdesk-ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ayushstwt/supportdesk-ai/actions/workflows/ci.yml)
+[![Java 21](https://img.shields.io/badge/Java-21-blue)](https://adoptium.net/temurin/releases/?version=21)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE)
 
-- JDK 21
-- Docker, for Postgres and the integration tests
-- A Groq API key, for real chat replies
+## What it does
 
-## Run (PowerShell)
+Many small businesses can share one SupportDesk AI. Each one is a tenant with its own knowledge, tone and API
+keys. Your backend sends a customer's message, and gets back a reply based on that tenant's knowledge.
+The replies come from a model hosted on [Groq](https://console.groq.com), called through its
+OpenAI-compatible API. Knowledge, conversations and usage are stored in your own Postgres database.
 
-```powershell
-$env:GROQ_API_KEY = "<your key>"
-$env:GROQ_MODEL = "openai/gpt-oss-120b"
+### Features
 
-# Required: at least 32 characters. Keep it somewhere safe
-$bytes = [byte[]]::new(32)
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-$env:SUPPORTDESK_ADMIN_API_KEY = [Convert]::ToBase64String($bytes)
+- **Tenant knowledge:** answers come from entries that each tenant manages, with a preview of the prompt
+- **Conversations:** sessions with memory that survives restarts, and replies in one piece or streamed
+- **Safety:** prompt injection guardrail, and masking of personal data before the model sees it
+- **Access control:** hashed API keys per tenant, with expiry, revocation and rotation
+- **Limits and insight:** daily token limits per plan, an audit log without message text, and analytics
+- **Operations:** Docker image, health check, Flyway migrations and Swagger UI
 
-.\mvnw spring-boot:run
+## Contents
+
+- **Start:** [Architecture](#architecture) · [Quickstart](#quickstart) · [API overview](#api-overview)
+- **Understand:** [Design decisions](#design-decisions) · [Known limits and roadmap](#known-limits-and-roadmap)
+- **Reference:** [Configuration](#configuration) · [Access control](#access-control) ·
+  [Knowledge base](#knowledge-base) · [Chat sessions](#chat-sessions) ·
+  [Streaming replies](#streaming-replies) · [Safety, limits and audit](#safety-limits-and-audit) ·
+  [Analytics](#analytics) · [Production notes](#production-notes)
+- **Develop:** [Tests](#tests) · [Project structure](#project-structure) · [Contributing](#contributing) ·
+  [License](#license)
+
+## Architecture
+
+```mermaid
+flowchart TD
+    client["Client<br/>your backend"] --> filter["API key filter<br/>admin key or tenant key"]
+    filter --> controllers["Controllers"]
+    controllers --> services["Services<br/>build the prompt from the tenant's knowledge"]
+    services --> chatClient["Spring AI ChatClient"]
+    chatClient --> audit
+
+    subgraph chain["Advisor chain, outermost first"]
+        audit["1. Audit"] --> guardrail["2. Guardrail"]
+        guardrail --> pii["3. Personal data masking"]
+        pii --> usage["4. Usage limit"]
+        usage --> memory["5. Session memory<br/>session calls only"]
+        memory --> size["6. Prompt size estimate"]
+        size --> gate["7. Stream gate<br/>streamed calls only"]
+    end
+
+    gate --> groq["Groq"]
+
+    subgraph postgres["Postgres"]
+        keyTable[("tenant_api_key")]
+        tenantTables[("tenant, prompt_config<br/>knowledge_entry, chat_session")]
+        auditTable[("audit_log")]
+        usageTable[("usage_record")]
+        memoryTables[("ai_session, ai_session_index<br/>ai_session_event")]
+    end
+
+    filter -.-> keyTable
+    services -.-> tenantTables
+    audit -.-> auditTable
+    usage -.-> usageTable
+    memory -.-> memoryTables
 ```
 
-Spring Boot starts Postgres from `compose.yaml`. Swagger UI is at http://localhost:8080/swagger-ui.html.
+The reply passes the same advisors in reverse order.
 
-The application does not start without `SUPPORTDESK_ADMIN_API_KEY`. It does start without the Groq
-variables; then only the chat endpoints fail (E008).
-It does not read `.env` files, so set the variables in your shell or IDE.
+## Quickstart
 
-| Variable | Purpose | Default |
-|---|---|---|
-| `SUPPORTDESK_ADMIN_API_KEY` | Admin key, at least 32 characters (required) | none |
-| `SUPPORTDESK_DOCS_PUBLIC` | Swagger UI and `/v3/api-docs` without a key | `true` |
-| `SUPPORTDESK_CORS_ALLOWED_ORIGINS` | Browser origins that may call the API, comma separated | none |
-| `GROQ_API_KEY` | Groq API key | none |
-| `GROQ_MODEL` | Model ID, see [Groq models](https://console.groq.com/docs/models) | none |
-| `GROQ_BASE_URL` | API base URL, including `/v1` | `https://api.groq.com/openai/v1` |
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Used when running without Docker Compose support | local values |
+You need a [Groq API key](https://console.groq.com/keys) and Docker. The commands are for PowerShell.
 
-## Run with Docker
+### With Docker
 
 `compose.full.yaml` runs the application and its own Postgres. It needs only Docker, and does not touch the
 database that `compose.yaml` starts for development.
@@ -79,7 +114,7 @@ database that `compose.yaml` starts for development.
    anything starts. An admin key that is too short is reported in the log, and the container keeps
    restarting until it is fixed.
 
-4. Create the first tenant. Its key is shown only once:
+4. Create your first tenant. Its key is shown only once:
 
    ```powershell
    $adminKey = (Select-String -Path .env -Pattern '^SUPPORTDESK_ADMIN_API_KEY=(.+)$').Matches[0].Groups[1].Value
@@ -110,6 +145,167 @@ Stop and **delete the database**:
 docker compose -f compose.full.yaml down --volumes
 ```
 
+### Local development
+
+This needs JDK 21 as well. Docker provides Postgres and runs the integration tests.
+
+```powershell
+$env:GROQ_API_KEY = "<your key>"
+$env:GROQ_MODEL = "openai/gpt-oss-120b"
+
+# Required: at least 32 characters. Keep it somewhere safe
+$bytes = [byte[]]::new(32)
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:SUPPORTDESK_ADMIN_API_KEY = [Convert]::ToBase64String($bytes)
+
+.\mvnw spring-boot:run
+```
+
+Spring Boot starts Postgres from `compose.yaml`. Swagger UI is at http://localhost:8080/swagger-ui.html.
+
+The application does not start without `SUPPORTDESK_ADMIN_API_KEY`. It does start without the Groq
+variables; then only the chat endpoints fail (E008).
+It does not read `.env` files, so set the variables in your shell or IDE.
+
+## API overview
+
+| Method and path | Purpose | Who |
+|---|---|---|
+| `POST /api/v1/tenants` | Create a tenant and its first API key | Admin |
+| `GET /api/v1/tenants` | List tenants | Admin |
+| `GET /api/v1/tenants/{tenantId}` | Get a tenant | Tenant, admin |
+| `POST /api/v1/tenants/{tenantId}/api-keys` | Create an API key | Admin |
+| `GET /api/v1/tenants/{tenantId}/api-keys` | List API keys, without their secrets | Admin |
+| `DELETE /api/v1/tenants/{tenantId}/api-keys/{keyId}` | Revoke an API key | Admin |
+| `PUT /api/v1/tenants/{tenantId}/prompt-config` | Save the prompt configuration | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/prompt-config` | Get the prompt configuration | Tenant, admin |
+| `POST /api/v1/tenants/{tenantId}/knowledge` | Add a knowledge entry | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/knowledge` | List entries, optionally by `category` | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/knowledge/{entryId}` | Get an entry | Tenant, admin |
+| `PUT /api/v1/tenants/{tenantId}/knowledge/{entryId}` | Replace an entry | Tenant, admin |
+| `DELETE /api/v1/tenants/{tenantId}/knowledge/{entryId}` | Delete an entry | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/knowledge/preview` | Show what goes into the prompt | Tenant, admin |
+| `POST /api/v1/tenants/{tenantId}/chat` | Send one message (no conversation memory) | Tenant, admin |
+| `POST /api/v1/tenants/{tenantId}/sessions` | Start a chat session | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/sessions` | List sessions, optionally by `status` and `customerRef` | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}` | Get a session | Tenant, admin |
+| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Send a message with conversation memory | Tenant, admin |
+| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages/stream` | The same, with the reply as a stream | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Message history, oldest first | Tenant, admin |
+| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/close` | Close a session | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/usage/today` | Tokens used today, limit and remaining | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/analytics/summary` | Totals for a range of days | Tenant, admin |
+| `GET /api/v1/tenants/{tenantId}/analytics/daily` | One entry per day | Tenant, admin |
+| `GET /actuator/health` | Health check | Public |
+| `GET /swagger-ui.html`, `GET /v3/api-docs` | API documentation | Public, unless `SUPPORTDESK_DOCS_PUBLIC` is `false` |
+
+A chat `message` may be at most 4000 characters, on every chat endpoint.
+
+"Tenant" means a key of exactly the tenant in the path, see [Access control](#access-control).
+
+If Groq fails, chat returns `502` with error code `E008`. When Groq is rate limiting, the message
+asks you to retry, and the `Retry-After` header is set if Groq sent one.
+
+## Design decisions
+
+**Prompt stuffing instead of retrieval (RAG).** A small business has a few pages of policies, not a library.
+Placing them in the prompt needs no embeddings or vector store, and the preview endpoint shows exactly what
+the model gets. The limit is size: by default 3000 estimated tokens per prompt and 20000 per tenant. What does
+not fit is left out by priority, not by how well it matches the question.
+
+**Tenant isolation.** The tenant is part of every path, and a tenant key opens only its own. This is checked
+once, before any controller runs, and everything that is not listed there is denied. Queries filter by tenant
+as well, so a session of another tenant looks like one that does not exist. All tenants share one database.
+
+**Only the reply text is stored.** Reasoning models also return their reasoning, which can quote the system
+prompt and the knowledge, and Groq rejects requests that send it back. So it is dropped before anything is
+saved.
+
+**The advisor order matters.**
+
+- Audit is outermost, so every call leaves a row, however it ends.
+- The guardrail is next, so a blocked message costs no tokens.
+- Masking runs before the usage limit and the memory, so neither the history nor Groq sees the original.
+- The usage limit runs before the memory, so a refused message is not stored.
+- The stream gate is innermost. It decides whether a streamed reply is complete before the memory stores it.
+
+**Usage limits are soft.** The limit is checked before a call and the tokens are added afterwards, because
+nobody knows the cost of a reply in advance. Calls that are already running can therefore exceed it.
+Reserving tokens up front would avoid that, but would also refuse messages that would have fit.
+
+**The audit log never stores text.** It holds no messages, prompts, replies or customer references, only the
+tenant and session, the time, the outcome, tokens, latency and how many values were masked. It can be kept
+and analysed without becoming a second copy of the conversations.
+
+**Streaming.** Every check runs before the response starts, so a refusal is still an ordinary JSON error with
+the right status. A reply that fails or is cancelled is discarded together with its question, so the history
+never holds half a turn. When the app notices that the client has left, it also closes the connection to Groq.
+
+## Known limits and roadmap
+
+- **Failed logins are not throttled.** Limit them in your reverse proxy for now.
+- **No tokens for public websites.** A tenant key gives full access to the tenant. **Never put it in public
+  website or mobile app code.**
+- **The knowledge cache is per instance.** With several instances, a change can take up to 10 minutes to reach
+  the others.
+- **Knowledge size and missing usage are estimated** as characters divided by four, which undercounts many
+  non-Latin scripts.
+- **The guardrail is one layer only.** Its patterns are easy to work around and can block innocent text.
+- **Plain HTTP.** Keys travel in headers, so use HTTPS outside your own machine.
+
+More limits are described with each feature below.
+
+Planned, in no fixed order:
+
+- Throttling of failed logins
+- Restricted tokens for public chat widgets
+- A cache that all instances share
+- Retrieval for tenants whose knowledge outgrows one prompt
+
+## Configuration
+
+Set these as environment variables, or in `.env` when you use `compose.full.yaml`. Spring Boot itself does not
+read `.env` files. Leave out what you do not need: an empty value can stop the application.
+
+| Variable | Property | Default | Meaning |
+|---|---|---|---|
+| `SUPPORTDESK_ADMIN_API_KEY` | `supportdesk.security.admin-api-key` | none, required | Admin key, at least 32 characters. The application does not start without it |
+| `GROQ_API_KEY` | `spring.ai.openai.api-key` | none | Groq API key. Without it, only the chat endpoints fail |
+| `GROQ_MODEL` | `spring.ai.openai.chat.model` | none | Model ID, see [Groq models](https://console.groq.com/docs/models) |
+| `GROQ_BASE_URL` | `spring.ai.openai.base-url` | `https://api.groq.com/openai/v1` | API base URL, including `/v1` |
+| `DB_URL` | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/supportdesk` | Database, when Spring Boot does not start one from `compose.yaml` |
+| `DB_USERNAME` | `spring.datasource.username` | `supportdesk` | Database user, also used by `compose.yaml` |
+| `DB_PASSWORD` | `spring.datasource.password` | `supportdesk` | Database password, also used by `compose.yaml` |
+| `SUPPORTDESK_DOCS_PUBLIC` | `supportdesk.docs.public` | `true` | Swagger UI and `/v3/api-docs` without a key. `false` in `compose.full.yaml` |
+| `SUPPORTDESK_CORS_ALLOWED_ORIGINS` | `supportdesk.cors.allowed-origins` | none | Browser origins that may call the API, comma separated |
+| `SUPPORTDESK_KNOWLEDGE_MAX_STUFFED_TOKENS` | `supportdesk.knowledge.max-stuffed-tokens` | `3000` | Most knowledge in one prompt. Keeps requests small |
+| `SUPPORTDESK_KNOWLEDGE_MAX_TOTAL_TOKENS_PER_TENANT` | `supportdesk.knowledge.max-total-tokens-per-tenant` | `20000` | Most a tenant may store. Bounds what each prompt is chosen from |
+| `SUPPORTDESK_KNOWLEDGE_MAX_ENTRY_TOKENS` | `supportdesk.knowledge.max-entry-tokens` | `1000` | Largest entry, so that several fit in one prompt |
+| `SUPPORTDESK_SESSION_IDLE_TIMEOUT` | `supportdesk.session.idle-timeout` | `30m` | Inactivity before a session expires |
+| `SUPPORTDESK_SESSION_MEMORY_WINDOW_MESSAGES` | `supportdesk.session.memory-window-messages` | `10` | Earlier messages sent to the model (whole turns) |
+| `SUPPORTDESK_SESSION_SWEEP_INTERVAL` | `supportdesk.session.sweep-interval` | `5m` | Pause between background sweeps |
+| `SUPPORTDESK_SESSION_MEMORY_RETENTION` | `supportdesk.session.memory-retention` | `30d` | How long messages are kept after a session ends |
+| `SUPPORTDESK_SESSION_MESSAGE_LEASE` | `supportdesk.session.message-lease` | `2m` | Longest time one message may hold a session |
+| `SUPPORTDESK_STREAM_MAX_DURATION` | `supportdesk.stream.max-duration` | `90s` | Longest time for one streamed reply. Must be shorter than the message lease, or the application does not start |
+| `SUPPORTDESK_STREAM_KEEP_ALIVE_INTERVAL` | `supportdesk.stream.keep-alive-interval` | `10s` | Pause between keep-alive comments in a stream |
+| `SUPPORTDESK_GUARDRAIL_ENABLED` | `supportdesk.guardrail.enabled` | `true` | Reject messages that match a block pattern |
+| `SUPPORTDESK_PII_ENABLED` | `supportdesk.pii.enabled` | `true` | Mask personal data. The switches below apply only when this is `true` |
+| `SUPPORTDESK_PII_EMAIL` | `supportdesk.pii.email` | `true` | Mask email addresses |
+| `SUPPORTDESK_PII_PHONE` | `supportdesk.pii.phone` | `true` | Mask Indian mobile numbers |
+| `SUPPORTDESK_PII_CARD` | `supportdesk.pii.card` | `true` | Mask payment card numbers |
+| `SUPPORTDESK_PII_AADHAAR` | `supportdesk.pii.aadhaar` | `true` | Mask Aadhaar numbers |
+| `SUPPORTDESK_PII_PAN` | `supportdesk.pii.pan` | `true` | Mask PANs |
+| `SUPPORTDESK_USAGE_FREE_DAILY_TOKEN_LIMIT` | `supportdesk.usage.plans.FREE.daily-token-limit` | `20000` | Tokens per UTC day on the `FREE` plan; `-1` means unlimited |
+| `SUPPORTDESK_USAGE_PRO_DAILY_TOKEN_LIMIT` | `supportdesk.usage.plans.PRO.daily-token-limit` | `100000` | The same for `PRO` |
+| `SUPPORTDESK_USAGE_ENTERPRISE_DAILY_TOKEN_LIMIT` | `supportdesk.usage.plans.ENTERPRISE.daily-token-limit` | `500000` | The same for `ENTERPRISE` |
+| `SUPPORTDESK_USAGE_RETENTION_DAYS` | `supportdesk.usage.retention` | `400` | Days that daily usage records are kept |
+| `SUPPORTDESK_AUDIT_RETENTION_DAYS` | `supportdesk.audit.retention` | `90` | Days that audit rows are kept |
+| `SUPPORTDESK_ANALYTICS_MAX_RANGE_DAYS` | `supportdesk.analytics.max-range-days` | `90` | Most days in one analytics request |
+
+The guardrail's patterns are a list, `supportdesk.guardrail.block-patterns`, and are set in `application.yml`.
+
+`compose.full.yaml` sets the `DB_` variables itself and adds these:
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `POSTGRES_PASSWORD` | none, required | Database password |
@@ -122,52 +318,6 @@ The other variables in this README work here too, with the same defaults, except
 `SUPPORTDESK_DOCS_PUBLIC` is `false`. Leave out what you do not need: an empty value can stop the application.
 The three `POSTGRES_` variables are fixed when the volume is created. Changing them in `.env` later does not
 change the database, and the application can then no longer connect.
-
-### Production notes
-
-- Run it behind HTTPS. The container serves plain HTTP, and the keys travel in headers.
-- Keep the database port closed. `compose.full.yaml` does not publish it.
-- Rotate the admin key, the tenant keys and the Groq key, see [Rotating keys](#rotating-keys).
-- Back up the database volume regularly, and test restoring it.
-- Never put a tenant key in public website or mobile app code.
-- Anyone who can use Docker on the server can read the secrets from the running container.
-
-## API
-
-| Method and path | Purpose |
-|---|---|
-| `POST /api/v1/tenants` | Create a tenant and its first API key (admin) |
-| `GET /api/v1/tenants` | List tenants (admin) |
-| `GET /api/v1/tenants/{tenantId}` | Get a tenant |
-| `POST /api/v1/tenants/{tenantId}/api-keys` | Create an API key (admin) |
-| `GET /api/v1/tenants/{tenantId}/api-keys` | List API keys, without their secrets (admin) |
-| `DELETE /api/v1/tenants/{tenantId}/api-keys/{keyId}` | Revoke an API key (admin) |
-| `PUT /api/v1/tenants/{tenantId}/prompt-config` | Save the prompt configuration |
-| `GET /api/v1/tenants/{tenantId}/prompt-config` | Get the prompt configuration |
-| `POST /api/v1/tenants/{tenantId}/knowledge` | Add a knowledge entry |
-| `GET /api/v1/tenants/{tenantId}/knowledge` | List entries, optionally by `category` |
-| `GET /api/v1/tenants/{tenantId}/knowledge/{entryId}` | Get an entry |
-| `PUT /api/v1/tenants/{tenantId}/knowledge/{entryId}` | Replace an entry |
-| `DELETE /api/v1/tenants/{tenantId}/knowledge/{entryId}` | Delete an entry |
-| `GET /api/v1/tenants/{tenantId}/knowledge/preview` | Show what goes into the prompt |
-| `POST /api/v1/tenants/{tenantId}/chat` | Send one message (no conversation memory) |
-| `POST /api/v1/tenants/{tenantId}/sessions` | Start a chat session |
-| `GET /api/v1/tenants/{tenantId}/sessions` | List sessions, optionally by `status` and `customerRef` |
-| `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}` | Get a session |
-| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Send a message with conversation memory |
-| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages/stream` | The same, with the reply as a stream |
-| `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Message history, oldest first |
-| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/close` | Close a session |
-| `GET /api/v1/tenants/{tenantId}/usage/today` | Tokens used today, limit and remaining |
-| `GET /api/v1/tenants/{tenantId}/analytics/summary` | Totals for a range of days |
-| `GET /api/v1/tenants/{tenantId}/analytics/daily` | One entry per day |
-
-A chat `message` may be at most 4000 characters, on every chat endpoint.
-
-Every endpoint needs a key, see [Access control](#access-control).
-
-If Groq fails, chat returns `502` with error code `E008`. When Groq is rate limiting, the message
-asks you to retry, and the `Retry-After` header is set if Groq sent one.
 
 ## Access control
 
@@ -216,13 +366,6 @@ create or revoke keys, but until it is revoked it can do everything else its ten
 Admin key: set a new `SUPPORTDESK_ADMIN_API_KEY` and restart. There is only one, so the old one stops
 working at once.
 
-### Known limits
-
-- Failed authentication attempts are not throttled yet.
-- A tenant key gives full access to the tenant. **Never put it in public website or mobile app code.**
-  A restricted public widget token is planned.
-- Keys travel in headers, so use HTTPS outside your own machine.
-
 ## Knowledge base
 
 Each chat request places the tenant's knowledge into the system prompt (prompt stuffing). Entries are
@@ -236,17 +379,11 @@ but cannot rule it out, so only store text you trust.
 
 A custom system template may place the block with `{knowledge}`. If it does not, the block is appended.
 
-### Limits
+### Knowledge limits
 
 Tokens are estimated as characters divided by four. That is rough, and it undercounts many non-Latin
 scripts, so the defaults are deliberately small. They are choices of this application, not Groq limits;
 check the limits of your Groq plan and model before raising them.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `SUPPORTDESK_KNOWLEDGE_MAX_STUFFED_TOKENS` | 3000 | Most knowledge in one prompt. Keeps requests small. |
-| `SUPPORTDESK_KNOWLEDGE_MAX_TOTAL_TOKENS_PER_TENANT` | 20000 | Most a tenant may store. Bounds what each prompt is chosen from. |
-| `SUPPORTDESK_KNOWLEDGE_MAX_ENTRY_TOKENS` | 1000 | Largest entry, so that several fit in one prompt. |
 
 Creating or updating beyond a limit returns `422` with error code `E004`. To try a smaller budget:
 
@@ -255,7 +392,8 @@ $env:SUPPORTDESK_KNOWLEDGE_MAX_STUFFED_TOKENS = "40"
 .\mvnw spring-boot:run
 ```
 
-The built knowledge is cached in memory per tenant and cleared on every change.
+The built knowledge is cached in memory per tenant and cleared on every change. With several
+application instances, the others may use the old text for up to 10 minutes.
 
 ## Chat sessions
 
@@ -279,14 +417,6 @@ message that arrives meanwhile gets `409` `E012`; retry it after the first one f
 expires, so a crashed request cannot block a session. It works across several application instances.
 If the model call fails or returns nothing, the message is removed from the history, so it can be sent
 again. If the application stops during a call, that message stays without a reply.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `SUPPORTDESK_SESSION_IDLE_TIMEOUT` | `30m` | Inactivity before a session expires |
-| `SUPPORTDESK_SESSION_MEMORY_WINDOW_MESSAGES` | `10` | Earlier messages sent to the model (whole turns) |
-| `SUPPORTDESK_SESSION_SWEEP_INTERVAL` | `5m` | Pause between background sweeps |
-| `SUPPORTDESK_SESSION_MEMORY_RETENTION` | `30d` | How long messages are kept after a session ends |
-| `SUPPORTDESK_SESSION_MESSAGE_LEASE` | `2m` | Longest time one message may hold a session |
 
 Keep the lease longer than the model call can take, including retries. The window limits the number of
 messages, not tokens, so long conversations make larger requests.
@@ -373,11 +503,6 @@ even if the client did not receive `done`; the message history shows it.
 `X-Accel-Buffering: no`, which nginx honours; switch buffering off yourself in others. Do not compress
 `text/event-stream`, and keep the proxy's read timeout longer than the keep-alive interval.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `SUPPORTDESK_STREAM_MAX_DURATION` | `90s` | Longest time for one reply. Must be shorter than the message lease, or the application does not start |
-| `SUPPORTDESK_STREAM_KEEP_ALIVE_INTERVAL` | `10s` | Pause between keep-alive comments |
-
 Known limits:
 
 - A disconnect is noticed only when something is written, so it can take until the next token or two
@@ -435,7 +560,8 @@ The limit can be exceeded. It is checked before the call and the tokens are adde
 request that crosses the limit completes, and so does every other request already running at that time.
 
 The counts come from Groq. If it sends none, they are estimated, which leaves out reasoning tokens.
-A failed call counts as a request with no tokens. Blocked and limited calls are not counted.
+A failed call counts as a request with no tokens, unless part of a streamed reply had arrived.
+Blocked and limited calls are not counted.
 
 ### Audit
 
@@ -444,12 +570,7 @@ code, tokens, latency and the number of masked values. It holds no message, prom
 Requests refused earlier, such as a message to a closed session, have no row. If the row cannot be
 written, the chat still succeeds and a warning is logged.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `SUPPORTDESK_AUDIT_RETENTION_DAYS` | 90 | How long audit rows are kept |
-| `SUPPORTDESK_USAGE_RETENTION_DAYS` | 400 | How long daily usage records are kept |
-
-The session sweep also removes rows older than these.
+The session sweep removes audit rows after 90 days and usage records after 400, by default.
 
 ## Analytics
 
@@ -465,10 +586,6 @@ Invoke-RestMethod -Uri "$analytics/daily?from=2026-12-10&to=2026-12-16" -Headers
 `from` and `to` are UTC days and both are included. `to` defaults to today and `from` to six days before
 `to`. A bad date, `from` after `to`, `from` in the future or a range that is too long returns `400`
 `E005`. `to` may be in the future; those days are zero.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `SUPPORTDESK_ANALYTICS_MAX_RANGE_DAYS` | 90 | Most days in one request (`supportdesk.analytics.max-range-days`) |
 
 How to read the numbers:
 
@@ -492,10 +609,53 @@ audit rows back.
 "Top questions" is intentionally not provided, because message text is not stored in the audit log.
 Analytics never return messages, prompts, replies, customer references or session ids.
 
-## Test
+### Production notes
+
+- Run it behind HTTPS. The container serves plain HTTP, and the keys travel in headers.
+- Keep the database port closed. `compose.full.yaml` does not publish it.
+- Rotate the admin key, the tenant keys and the Groq key, see [Rotating keys](#rotating-keys).
+- Back up the database volume regularly, and test restoring it.
+- Never put a tenant key in public website or mobile app code.
+- Anyone who can use Docker on the server can read the secrets from the running container.
+
+## Tests
 
 ```powershell
 .\mvnw clean verify
 ```
 
-Tests never call Groq.
+This needs JDK 21 and a running Docker, because the integration tests start Postgres in a container. They never
+call Groq and need no key. On Linux and macOS, use `sh ./mvnw clean verify`.
+
+## Project structure
+
+```text
+src/main/java/com/ayushstwt/supportdesk
+├── advisor      The advisor chain: audit, guardrail, masking, usage, stream gate
+├── ai           The only code that talks to Spring AI's ChatClient and Groq
+├── config       Settings, Swagger and bean definitions
+├── constants    Error codes
+├── controller   REST endpoints
+├── dto          Requests, responses and stream events
+├── entity       Database tables
+├── exception    Exceptions and the handler that turns them into responses
+├── pii          Detection of personal data
+├── repository   Queries
+├── security     API keys and access rules
+├── service      Business logic
+└── validation   Custom request checks
+src/main/resources
+├── application.yml   All settings and their defaults
+└── db/migration      Flyway migrations
+```
+
+`compose.yaml` is the development database, and `compose.full.yaml` with the `Dockerfile` is the full stack.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately, as described in
+[SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache License 2.0](LICENSE). Copyright 2026 Ayush.
