@@ -1,0 +1,6 @@
+# Nothing reaches the build unless it is listed here
+*
+!pom.xml
+!mvnw
+!.mvn
+!src

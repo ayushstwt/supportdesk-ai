@@ -45,8 +45,7 @@ public class SecurityConfig {
         // Checked here and not by bean validation, whose failure report would print the key
         if (!environment.acceptsProfiles(Profiles.of("test"))
                 && properties.adminApiKey().length() < MIN_ADMIN_KEY_LENGTH) {
-            throw new IllegalStateException("SUPPORTDESK_ADMIN_API_KEY must be set and have at least "
-                    + MIN_ADMIN_KEY_LENGTH + " characters");
+            throw new InvalidAdminKeyException(MIN_ADMIN_KEY_LENGTH);
         }
         this.properties = properties;
         this.corsProperties = corsProperties;

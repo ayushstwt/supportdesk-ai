@@ -40,6 +40,98 @@ It does not read `.env` files, so set the variables in your shell or IDE.
 | `GROQ_BASE_URL` | API base URL, including `/v1` | `https://api.groq.com/openai/v1` |
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Used when running without Docker Compose support | local values |
 
+## Run with Docker
+
+`compose.full.yaml` runs the application and its own Postgres. It needs only Docker, and does not touch the
+database that `compose.yaml` starts for development.
+
+1. Create the settings file. Git ignores `.env`.
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Generate two secrets, one for `SUPPORTDESK_ADMIN_API_KEY` and one for `POSTGRES_PASSWORD`:
+
+   ```powershell
+   1..2 | ForEach-Object {
+     $bytes = [byte[]]::new(32)
+     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+     [Convert]::ToBase64String($bytes)
+   }
+   ```
+
+   Put them in `.env` together with your `GROQ_API_KEY`:
+
+   ```powershell
+   notepad .env
+   ```
+
+3. Build and start:
+
+   ```powershell
+   docker compose -f compose.full.yaml up --build --detach
+   docker compose -f compose.full.yaml ps
+   docker compose -f compose.full.yaml logs app
+   ```
+
+   The application is ready when `ps` shows it as `healthy`. A missing required variable is named before
+   anything starts. An admin key that is too short is reported in the log, and the container keeps
+   restarting until it is fixed.
+
+4. Create the first tenant. Its key is shown only once:
+
+   ```powershell
+   $adminKey = (Select-String -Path .env -Pattern '^SUPPORTDESK_ADMIN_API_KEY=(.+)$').Matches[0].Groups[1].Value
+   $created = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/tenants" `
+     -Headers @{ "X-Admin-Key" = $adminKey } -ContentType "application/json" `
+     -Body '{"name":"Acme","slug":"acme","plan":"FREE"}'
+   $created.data.apiKey.key
+   ```
+
+5. Chat with the tenant key:
+
+   ```powershell
+   $headers = @{ "X-API-Key" = $created.data.apiKey.key }
+   $chat = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/tenants/$($created.data.id)/chat" `
+     -Headers $headers -ContentType "application/json" -Body '{"message":"What can you help me with?"}'
+   $chat.data.reply
+   ```
+
+Stop, keeping the data:
+
+```powershell
+docker compose -f compose.full.yaml down
+```
+
+Stop and **delete the database**:
+
+```powershell
+docker compose -f compose.full.yaml down --volumes
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `POSTGRES_PASSWORD` | none, required | Database password |
+| `POSTGRES_DB`, `POSTGRES_USER` | `supportdesk` | Database name and user |
+| `APP_PORT` | `8080` | Port on your machine |
+| `APP_MEMORY_LIMIT` | `1g` | Memory limit of the application container |
+| `APP_JAVA_OPTIONS` | `-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError` | JVM options; the heap is a share of the limit |
+
+The other variables in this README work here too, with the same defaults, except that
+`SUPPORTDESK_DOCS_PUBLIC` is `false`. Leave out what you do not need: an empty value can stop the application.
+The three `POSTGRES_` variables are fixed when the volume is created. Changing them in `.env` later does not
+change the database, and the application can then no longer connect.
+
+### Production notes
+
+- Run it behind HTTPS. The container serves plain HTTP, and the keys travel in headers.
+- Keep the database port closed. `compose.full.yaml` does not publish it.
+- Rotate the admin key, the tenant keys and the Groq key, see [Rotating keys](#rotating-keys).
+- Back up the database volume regularly, and test restoring it.
+- Never put a tenant key in public website or mobile app code.
+- Anyone who can use Docker on the server can read the secrets from the running container.
+
 ## API
 
 | Method and path | Purpose |

@@ -1,0 +1,78 @@
+# The application and its database. Development uses compose.yaml instead.
+# Its own project name keeps the containers of the two files apart.
+name: supportdesk-ai-full
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-supportdesk}
+      POSTGRES_USER: ${POSTGRES_USER:-supportdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the first start runs a temporary server that listens only on the socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  app:
+    build: .
+    image: supportdesk-ai:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-supportdesk}
+      DB_USERNAME: ${POSTGRES_USER:-supportdesk}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY in .env}
+      GROQ_MODEL: ${GROQ_MODEL:?Set GROQ_MODEL in .env}
+      SUPPORTDESK_ADMIN_API_KEY: ${SUPPORTDESK_ADMIN_API_KEY:?Set SUPPORTDESK_ADMIN_API_KEY in .env, at least 32 characters}
+      SUPPORTDESK_DOCS_PUBLIC: ${SUPPORTDESK_DOCS_PUBLIC:-false}
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: ${APP_JAVA_OPTIONS:--XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError}
+      # Passed on only when set, so that the defaults stay in application.yml
+      GROQ_BASE_URL:
+      SUPPORTDESK_CORS_ALLOWED_ORIGINS:
+      SUPPORTDESK_KNOWLEDGE_MAX_STUFFED_TOKENS:
+      SUPPORTDESK_KNOWLEDGE_MAX_TOTAL_TOKENS_PER_TENANT:
+      SUPPORTDESK_KNOWLEDGE_MAX_ENTRY_TOKENS:
+      SUPPORTDESK_SESSION_IDLE_TIMEOUT:
+      SUPPORTDESK_SESSION_MEMORY_WINDOW_MESSAGES:
+      SUPPORTDESK_SESSION_SWEEP_INTERVAL:
+      SUPPORTDESK_SESSION_MEMORY_RETENTION:
+      SUPPORTDESK_SESSION_MESSAGE_LEASE:
+      SUPPORTDESK_GUARDRAIL_ENABLED:
+      SUPPORTDESK_PII_ENABLED:
+      SUPPORTDESK_PII_EMAIL:
+      SUPPORTDESK_PII_PHONE:
+      SUPPORTDESK_PII_CARD:
+      SUPPORTDESK_PII_AADHAAR:
+      SUPPORTDESK_PII_PAN:
+      SUPPORTDESK_USAGE_FREE_DAILY_TOKEN_LIMIT:
+      SUPPORTDESK_USAGE_PRO_DAILY_TOKEN_LIMIT:
+      SUPPORTDESK_USAGE_ENTERPRISE_DAILY_TOKEN_LIMIT:
+      SUPPORTDESK_USAGE_RETENTION_DAYS:
+      SUPPORTDESK_AUDIT_RETENTION_DAYS:
+      SUPPORTDESK_ANALYTICS_MAX_RANGE_DAYS:
+    mem_limit: ${APP_MEMORY_LIMIT:-1g}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Longer than the 30 seconds that the application gives running requests
+    stop_grace_period: 40s
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
