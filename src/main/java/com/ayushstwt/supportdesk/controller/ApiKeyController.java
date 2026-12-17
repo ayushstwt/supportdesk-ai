@@ -6,10 +6,8 @@ import com.ayushstwt.supportdesk.dto.ApiKeyCreatedResponse;
 import com.ayushstwt.supportdesk.dto.ApiKeyResponse;
 import com.ayushstwt.supportdesk.dto.ApiResponse;
 import com.ayushstwt.supportdesk.dto.PageMetadata;
-import com.ayushstwt.supportdesk.security.ApiPrincipal;
 import com.ayushstwt.supportdesk.service.ApiKeyService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,7 +21,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "API keys")
+@Tag(name = "API keys", description = "Admin key only")
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/api-keys")
 @RequiredArgsConstructor
@@ -66,12 +63,9 @@ public class ApiKeyController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", useReturnTypeSchema = true)
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", content = @Content(
             mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.API_KEY_NOT_FOUND)))
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", content = @Content(
-            mediaType = "application/json", examples = @ExampleObject(OpenApiExamples.OWN_API_KEY)))
     @DeleteMapping("/{keyId}")
-    public ResponseEntity<ApiResponse<Void>> revoke(@PathVariable Long tenantId, @PathVariable Long keyId,
-            @Parameter(hidden = true) @AuthenticationPrincipal ApiPrincipal caller) {
-        apiKeyService.revoke(tenantId, keyId, caller);
+    public ResponseEntity<ApiResponse<Void>> revoke(@PathVariable Long tenantId, @PathVariable Long keyId) {
+        apiKeyService.revoke(tenantId, keyId);
         return ResponseEntity.ok(ApiResponse.success("API key revoked successfully", null));
     }
 }

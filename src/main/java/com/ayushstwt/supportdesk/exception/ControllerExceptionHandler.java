@@ -64,6 +64,11 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(ApiResponse.error(error.name(), ex.getMessage(), request.getRequestURI()));
     }
 
+    @ExceptionHandler(InvalidRequestException.class)
+    public ResponseEntity<Object> handleInvalidRequest(InvalidRequestException ex, WebRequest request) {
+        return validationFailed(ex.getErrors(), HttpHeaders.EMPTY, request);
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConstraints(ConstraintViolationException ex,
                                                                HttpServletRequest request) {

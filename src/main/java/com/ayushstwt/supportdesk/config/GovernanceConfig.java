@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties({GuardrailProperties.class, PiiProperties.class, UsageProperties.class,
-        AuditProperties.class})
+        AuditProperties.class, AnalyticsProperties.class})
 public class GovernanceConfig {
 
     @Bean

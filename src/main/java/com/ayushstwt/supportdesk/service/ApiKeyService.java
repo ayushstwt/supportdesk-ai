@@ -6,7 +6,6 @@ import com.ayushstwt.supportdesk.dto.ApiKeyResponse;
 import com.ayushstwt.supportdesk.entity.Tenant;
 import com.ayushstwt.supportdesk.entity.TenantApiKey;
 import com.ayushstwt.supportdesk.exception.ResourceNotFoundException;
-import com.ayushstwt.supportdesk.exception.ServiceException;
 import com.ayushstwt.supportdesk.repository.TenantApiKeyRepository;
 import com.ayushstwt.supportdesk.repository.TenantRepository;
 import com.ayushstwt.supportdesk.security.ApiKeys;
@@ -15,7 +14,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -55,13 +53,9 @@ public class ApiKeyService {
 
     /** Revoking a revoked key changes nothing. */
     @Transactional
-    public void revoke(Long tenantId, Long keyId, ApiPrincipal caller) {
+    public void revoke(Long tenantId, Long keyId) {
         TenantApiKey apiKey = repository.findByIdAndTenantId(keyId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorMessages.E016, keyId));
-        // Stops a tenant from locking itself out by accident
-        if (Objects.equals(apiKey.getId(), caller.keyId())) {
-            throw new ServiceException(ErrorMessages.E015);
-        }
         if (apiKey.getRevokedAt() == null) {
             apiKey.setRevokedAt(now());
         }
@@ -81,7 +75,7 @@ public class ApiKeyService {
                 .filter(apiKey -> apiKey.getExpiresAt() == null || apiKey.getExpiresAt().isAfter(now))
                 .map(apiKey -> {
                     recordUse(apiKey, now);
-                    return new ApiPrincipal(apiKey.getTenant().getId(), apiKey.getId());
+                    return new ApiPrincipal(apiKey.getTenant().getId());
                 });
     }
 

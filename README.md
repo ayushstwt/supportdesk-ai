@@ -47,9 +47,9 @@ It does not read `.env` files, so set the variables in your shell or IDE.
 | `POST /api/v1/tenants` | Create a tenant and its first API key (admin) |
 | `GET /api/v1/tenants` | List tenants (admin) |
 | `GET /api/v1/tenants/{tenantId}` | Get a tenant |
-| `POST /api/v1/tenants/{tenantId}/api-keys` | Create an API key |
-| `GET /api/v1/tenants/{tenantId}/api-keys` | List API keys, without their secrets |
-| `DELETE /api/v1/tenants/{tenantId}/api-keys/{keyId}` | Revoke an API key |
+| `POST /api/v1/tenants/{tenantId}/api-keys` | Create an API key (admin) |
+| `GET /api/v1/tenants/{tenantId}/api-keys` | List API keys, without their secrets (admin) |
+| `DELETE /api/v1/tenants/{tenantId}/api-keys/{keyId}` | Revoke an API key (admin) |
 | `PUT /api/v1/tenants/{tenantId}/prompt-config` | Save the prompt configuration |
 | `GET /api/v1/tenants/{tenantId}/prompt-config` | Get the prompt configuration |
 | `POST /api/v1/tenants/{tenantId}/knowledge` | Add a knowledge entry |
@@ -66,6 +66,8 @@ It does not read `.env` files, so set the variables in your shell or IDE.
 | `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Message history, oldest first |
 | `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/close` | Close a session |
 | `GET /api/v1/tenants/{tenantId}/usage/today` | Tokens used today, limit and remaining |
+| `GET /api/v1/tenants/{tenantId}/analytics/summary` | Totals for a range of days |
+| `GET /api/v1/tenants/{tenantId}/analytics/daily` | One entry per day |
 
 A chat `message` may be at most 4000 characters, on both the stateless and the session endpoint.
 
@@ -78,14 +80,15 @@ asks you to retry, and the `Retry-After` header is set if Groq sent one.
 
 | Who | Header | May call |
 |---|---|---|
-| Operator | `X-Admin-Key` | Everything, including creating and listing tenants |
-| Tenant | `X-API-Key` | Everything under `/api/v1/tenants/{its own id}` |
+| Operator | `X-Admin-Key` | Everything, including creating and listing tenants and managing API keys |
+| Tenant | `X-API-Key` | Everything under `/api/v1/tenants/{its own id}` except `/api-keys` |
 
 `GET /actuator/health` is public, and so is the API documentation unless `SUPPORTDESK_DOCS_PUBLIC` is
 `false`. Everything else is refused. In Swagger UI, use the Authorize button.
 
 A missing, wrong, revoked or expired key gets `401` `E013`, always with the same body. A valid key on
-another tenant's path gets `403` `E014`, whether or not that tenant exists.
+another tenant's path gets `403` `E014`, whether or not that tenant exists. So does a tenant key on any
+`/api-keys` path, including its own tenant's.
 
 ### Tenant keys
 
@@ -103,11 +106,19 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/tenants/1/api-
 
 ### Rotating keys
 
-Tenant key: create a new key, move your application to it, check in the list that the old key is no
-longer used, then revoke the old one with the new one. A key cannot revoke itself (`E015`).
+Tenant key: rotation is done by the platform admin, because only the admin key can create, list and revoke
+keys. The admin creates a new key, the tenant moves its application to it, and the admin checks in the
+list that the old key is no longer used, then revokes it:
 
-A leaked tenant key can create further keys and revoke the others. After a leak, have the admin list the
-tenant's keys, create a new one and revoke every other.
+```powershell
+$headers = @{ "X-Admin-Key" = $env:SUPPORTDESK_ADMIN_API_KEY }
+$keys = "http://localhost:8080/api/v1/tenants/1/api-keys"
+Invoke-RestMethod -Uri $keys -Headers $headers
+Invoke-RestMethod -Method Delete -Uri "$keys/<old key id>" -Headers $headers
+```
+
+After a leak, the admin revokes the leaked key at once and creates a new one. A leaked tenant key cannot
+create or revoke keys, but until it is revoked it can do everything else its tenant can.
 
 Admin key: set a new `SUPPORTDESK_ADMIN_API_KEY` and restart. There is only one, so the old one stops
 working at once.
@@ -250,6 +261,46 @@ written, the chat still succeeds and a warning is logged.
 | `SUPPORTDESK_USAGE_RETENTION_DAYS` | 400 | How long daily usage records are kept |
 
 The session sweep also removes rows older than these.
+
+## Analytics
+
+`summary` returns totals and `daily` one entry per day, for the tenant's own key or the admin key:
+
+```powershell
+$headers = @{ "X-API-Key" = "<tenant key>" }
+$analytics = "http://localhost:8080/api/v1/tenants/1/analytics"
+Invoke-RestMethod -Uri "$analytics/summary?from=2026-12-10&to=2026-12-16" -Headers $headers
+Invoke-RestMethod -Uri "$analytics/daily?from=2026-12-10&to=2026-12-16" -Headers $headers
+```
+
+`from` and `to` are UTC days and both are included. `to` defaults to today and `from` to six days before
+`to`. A bad date, `from` after `to`, `from` in the future or a range that is too long returns `400`
+`E005`. `to` may be in the future; those days are zero.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SUPPORTDESK_ANALYTICS_MAX_RANGE_DAYS` | 90 | Most days in one request (`supportdesk.analytics.max-range-days`) |
+
+How to read the numbers:
+
+- They come from `audit_log`, so requests that have no audit row are not counted.
+- `successRate` is successes divided by all requests, including blocked and limited ones.
+- `averageLatencyMs` and `p95LatencyMs` cover successful calls only. The 95th percentile is interpolated
+  between the two nearest values.
+- `rateLimitedCount` covers only the tenant's plan limit. Rate limiting by the provider counts under
+  `providerErrorCount`.
+- `sessionsStarted` counts sessions created in the range, whether or not a message was sent.
+
+In `daily`, `usage` is the day's usage record, or `null` if there is none. Audit and usage counts can
+differ by design: usage records leave out blocked and limited calls, and a call around midnight UTC can
+fall on different days.
+
+Daily request counts for days older than the audit retention period are zero by design, even where `usage`
+still has numbers, because usage records are kept longer. Raising the maximum range does not bring the
+audit rows back.
+
+"Top questions" is intentionally not provided, because message text is not stored in the audit log.
+Analytics never return messages, prompts, replies, customer references or session ids.
 
 ## Test
 

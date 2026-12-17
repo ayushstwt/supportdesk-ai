@@ -20,6 +20,13 @@ public interface ChatSessionRepository extends JpaRepository<ChatSession, Long>,
 
     Optional<ChatSession> findByTenantIdAndConversationId(Long tenantId, UUID conversationId);
 
+    @Query("""
+            select count(s) from ChatSession s
+            where s.tenant.id = :tenantId and s.createdOn >= :start and s.createdOn < :end
+            """)
+    long countCreatedBetween(@Param("tenantId") Long tenantId, @Param("start") Instant start,
+                             @Param("end") Instant end);
+
     @Transactional
     @Modifying(clearAutomatically = true)
     @Query("""

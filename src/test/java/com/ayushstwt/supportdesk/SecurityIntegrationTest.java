@@ -100,7 +100,8 @@ class SecurityIntegrationTest {
                 "POST " + T + "/sessions", "GET " + T + "/sessions", "GET " + T + "/sessions/{sessionId}",
                 "POST " + T + "/sessions/{sessionId}/messages", "GET " + T + "/sessions/{sessionId}/messages",
                 "POST " + T + "/sessions/{sessionId}/close",
-                "GET " + T + "/usage/today");
+                "GET " + T + "/usage/today",
+                "GET " + T + "/analytics/summary", "GET " + T + "/analytics/daily");
     }
 
     // Fails when an endpoint is added without being listed above
@@ -194,13 +195,13 @@ class SecurityIntegrationTest {
 
     @Test
     void showsAKeyOnlyWhenItIsCreated(CapturedOutput output) throws Exception {
-        String created = asTenant(json(post(first.url() + "/api-keys"), "{\"label\":\"second\"}"), first.key())
+        String created = asAdmin(json(post(first.url() + "/api-keys"), "{\"label\":\"second\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andReturn().getResponse().getContentAsString();
         String key = JsonPath.read(created, "$.data.key");
 
-        String listed = asTenant(get(first.url() + "/api-keys"), key)
+        String listed = asAdmin(get(first.url() + "/api-keys"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.metadata.totalItems").value(2))
                 .andExpect(jsonPath("$.data[1].label").value("second"))
@@ -218,24 +219,35 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void revokesAnotherKeyButNotTheOneInUse() throws Exception {
-        String created = asTenant(json(post(first.url() + "/api-keys"), "{\"label\":\"new\"}"), first.key())
+    void letsTheAdminRotateAKey() throws Exception {
+        String created = asAdmin(json(post(first.url() + "/api-keys"), "{\"label\":\"new\"}"))
                 .andReturn().getResponse().getContentAsString();
         String newKey = JsonPath.read(created, "$.data.key");
-        long newKeyId = ((Number) JsonPath.read(created, "$.data.id")).longValue();
         String keys = first.url() + "/api-keys/";
 
-        asTenant(delete(keys + newKeyId), newKey)
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("E015"));
-        asTenant(delete(keys + first.keyId()), newKey).andExpect(status().isOk());
-        asTenant(delete(keys + first.keyId()), newKey).andExpect(status().isOk());
+        asAdmin(delete(keys + first.keyId())).andExpect(status().isOk());
+        // Revoking it again changes nothing
+        asAdmin(delete(keys + first.keyId())).andExpect(status().isOk());
 
         asTenant(get(first.url()), first.key()).andExpect(jsonPath("$.errorCode").value("E013"));
         asTenant(get(first.url()), newKey).andExpect(status().isOk());
         // Another tenant's key id is not found through this tenant
-        asTenant(delete(keys + second.keyId()), newKey)
+        asAdmin(delete(keys + second.keyId()))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.errorCode").value("E016"));
-        asAdmin(delete(keys + newKeyId)).andExpect(status().isOk());
+    }
+
+    @Test
+    void refusesKeyManagementToTheTenantItself() throws Exception {
+        String keys = first.url() + "/api-keys";
+        for (MockHttpServletRequestBuilder request : List.of(json(post(keys), "{\"label\":\"mine\"}"), get(keys),
+                delete(keys + "/" + first.keyId()))) {
+            asTenant(request, first.key())
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("E014"));
+        }
+
+        assertThat(jdbc.queryForObject("select count(*) from tenant_api_key where tenant_id = ?"
+                + " and revoked_at is null", Integer.class, first.id())).isEqualTo(1);
+        asTenant(get(first.url()), first.key()).andExpect(status().isOk());
     }
 
     @Test

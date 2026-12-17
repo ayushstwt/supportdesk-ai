@@ -77,6 +77,8 @@ public class SecurityConfig {
                     }
                     requests.requestMatchers(HttpMethod.POST, "/api/v1/tenants").hasRole("ADMIN");
                     requests.requestMatchers(HttpMethod.GET, "/api/v1/tenants").hasRole("ADMIN");
+                    // Before the tenant rule, so that a leaked tenant key cannot create or revoke keys
+                    requests.requestMatchers("/api/v1/tenants/{tenantId}/api-keys/**").hasRole("ADMIN");
                     requests.requestMatchers("/api/v1/tenants/{tenantId}/**").access(SecurityConfig::ownTenant);
                     requests.anyRequest().denyAll();
                 });

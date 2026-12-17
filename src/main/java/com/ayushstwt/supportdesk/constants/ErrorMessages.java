@@ -19,7 +19,7 @@ public enum ErrorMessages {
     E012(HttpStatus.CONFLICT, "Another message is being processed for this session"),
     E013(HttpStatus.UNAUTHORIZED, "Authentication required or API key invalid"),
     E014(HttpStatus.FORBIDDEN, "Not allowed to access this tenant"),
-    E015(HttpStatus.CONFLICT, "An API key cannot revoke itself"),
+    // E015 is retired and must not be reused
     E016(HttpStatus.NOT_FOUND, "API key with id %s not found");
 
     private final HttpStatus httpStatus;

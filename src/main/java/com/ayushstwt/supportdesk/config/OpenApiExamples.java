@@ -68,13 +68,31 @@ public final class OpenApiExamples {
             {"status":"error","message":"Not allowed to access this tenant","errorCode":"E014","data":null,
              "path":"/api/v1/tenants/2","timestamp":"2026-12-16T10:15:30Z"}""";
 
-    public static final String OWN_API_KEY = """
-            {"status":"error","message":"An API key cannot revoke itself","errorCode":"E015","data":null,
-             "path":"/api/v1/tenants/1/api-keys/1","timestamp":"2026-12-16T10:15:30Z"}""";
-
     public static final String API_KEY_NOT_FOUND = """
             {"status":"error","message":"API key with id 9 not found","errorCode":"E016","data":null,
              "path":"/api/v1/tenants/1/api-keys/9","timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String ANALYTICS_SUMMARY = """
+            {"status":"success","message":"Analytics summary retrieved successfully",
+             "data":{"from":"2026-12-10","to":"2026-12-16","totalRequests":40,"successCount":34,
+              "blockedByGuardrailCount":3,"rateLimitedCount":1,"providerErrorCount":2,"successRate":0.85,
+              "promptTokens":18200,"completionTokens":4100,"totalTokens":22300,"averageLatencyMs":812.4,
+              "p95LatencyMs":1630.5,"piiMaskedTotal":5,"sessionsStarted":12},
+             "timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String ANALYTICS_DAILY = """
+            {"status":"success","message":"Daily analytics retrieved successfully",
+             "data":[
+              {"date":"2026-12-15","requests":0,"successCount":0,"totalTokens":0,"averageLatencyMs":null,
+               "usage":null},
+              {"date":"2026-12-16","requests":8,"successCount":7,"totalTokens":4460,"averageLatencyMs":790.1,
+               "usage":{"requestCount":7,"promptTokens":3640,"completionTokens":820,"totalTokens":4460}}],
+             "timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String ANALYTICS_RANGE = """
+            {"status":"error","message":"Validation failed","errorCode":"E005","data":null,
+             "errors":[{"field":"from","message":"must not be after to"}],
+             "path":"/api/v1/tenants/1/analytics/summary","timestamp":"2026-12-16T10:15:30Z"}""";
 
     private OpenApiExamples() {
     }
