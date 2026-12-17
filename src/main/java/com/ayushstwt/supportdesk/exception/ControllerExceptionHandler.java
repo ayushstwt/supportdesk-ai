@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -23,7 +24,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * Turns every failure into the {@link ApiResponse} envelope. Extending
- * {@link ResponseEntityExceptionHandler} keeps the status of Spring's own exceptions.
+ * {@link ResponseEntityExceptionHandler} keeps the status of Spring's own exceptions. The content type
+ * is always set, because a client of the streaming endpoint may accept only text/event-stream.
  */
 @Slf4j
 @RestControllerAdvice
@@ -41,6 +43,7 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
             log.warn("{}: {}", error.name(), ex.getMessage());
         }
         return ResponseEntity.status(error.getHttpStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.error(error.name(), ex.getMessage(), request.getRequestURI()));
     }
 
@@ -48,7 +51,8 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleRateLimit(AiRateLimitException ex, HttpServletRequest request) {
         ErrorMessages error = ex.getErrorMessage();
         log.warn("{}: {} on {}", error.name(), ex.getMessage(), request.getRequestURI());
-        ResponseEntity.BodyBuilder response = ResponseEntity.status(error.getHttpStatus());
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(error.getHttpStatus())
+                .contentType(MediaType.APPLICATION_JSON);
         if (ex.getRetryAfter() != null) {
             response.header(HttpHeaders.RETRY_AFTER, ex.getRetryAfter());
         }
@@ -60,6 +64,7 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
         ErrorMessages error = ex.getErrorMessage();
         log.warn("{}: {} on {}", error.name(), ex.getMessage(), request.getRequestURI());
         return ResponseEntity.status(error.getHttpStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.getRetryAfterSeconds()))
                 .body(ApiResponse.error(error.name(), ex.getMessage(), request.getRequestURI()));
     }
@@ -78,6 +83,7 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
                 .orElse(ErrorMessages.E005);
         log.warn("{}: {}", error.name(), ex.getMessage());
         return ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.error(error.name(), error.getMessage(), request.getRequestURI()));
     }
 
@@ -85,6 +91,7 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Unexpected error on {}", request.getRequestURI(), ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.error(INTERNAL_ERROR, UNEXPECTED_MESSAGE, request.getRequestURI()));
     }
 
@@ -126,13 +133,13 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
             String code = status == HttpStatus.BAD_REQUEST ? ErrorMessages.E005.name() : status.name();
             response = ApiResponse.error(code, status.getReasonPhrase(), path);
         }
-        return ResponseEntity.status(status).headers(headers).body(response);
+        return ResponseEntity.status(status).headers(headers).contentType(MediaType.APPLICATION_JSON).body(response);
     }
 
     private ResponseEntity<Object> validationFailed(List<ApiError> errors, HttpHeaders headers, WebRequest request) {
         String path = path(request);
         log.warn("Validation failed on {}: {}", path, errors);
-        return ResponseEntity.badRequest().headers(headers).body(
+        return ResponseEntity.badRequest().headers(headers).contentType(MediaType.APPLICATION_JSON).body(
                 ApiResponse.error(ErrorMessages.E005.name(), ErrorMessages.E005.getMessage(), errors, path));
     }
 

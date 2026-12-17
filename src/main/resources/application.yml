@@ -7,6 +7,14 @@ management:
       exposure:
         include: health
 
+logging:
+  level:
+    # Logs every failed stream with a stack trace, even a blocked message. The application logs these itself
+    org.springframework.ai.chat.model.MessageAggregator: off
+    # At debug level these two print prompts and rejected messages
+    org.springframework.ai.openai.OpenAiChatModel: info
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: info
+
 spring:
   mvc:
     # Devtools turns this on. It prints exception messages, which can quote a rejected chat message
@@ -64,6 +72,11 @@ supportdesk:
     sweep-interval: ${SUPPORTDESK_SESSION_SWEEP_INTERVAL:5m}
     memory-retention: ${SUPPORTDESK_SESSION_MEMORY_RETENTION:30d}
     message-lease: ${SUPPORTDESK_SESSION_MESSAGE_LEASE:2m}
+
+  stream:
+    # Must be shorter than the message lease
+    max-duration: ${SUPPORTDESK_STREAM_MAX_DURATION:90s}
+    keep-alive-interval: ${SUPPORTDESK_STREAM_KEEP_ALIVE_INTERVAL:10s}
 
   security:
     # Required, at least 32 characters. Sent as X-Admin-Key

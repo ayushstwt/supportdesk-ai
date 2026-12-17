@@ -11,12 +11,15 @@ import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 
 /** Rejects messages that look like prompt injection. A pattern list lowers the risk, it does not remove it. */
 @Slf4j
 @Component
-public class GuardrailAdvisor implements CallAdvisor {
+public class GuardrailAdvisor implements CallAdvisor, StreamAdvisor {
 
     private record Rule(String name, Pattern pattern) {
     }
@@ -33,6 +36,17 @@ public class GuardrailAdvisor implements CallAdvisor {
 
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+        check(request);
+        return chain.nextCall(request);
+    }
+
+    @Override
+    public Flux<ChatClientResponse> adviseStream(ChatClientRequest request, StreamAdvisorChain chain) {
+        check(request);
+        return chain.nextStream(request);
+    }
+
+    private void check(ChatClientRequest request) {
         String message = normalize(request.prompt().getUserMessage().getText());
         for (Rule rule : rules) {
             if (rule.pattern().matcher(message).find()) {
@@ -42,7 +56,6 @@ public class GuardrailAdvisor implements CallAdvisor {
                 throw new ServiceException(ErrorMessages.E007);
             }
         }
-        return chain.nextCall(request);
     }
 
     // Removes invisible characters and uneven spacing that would hide a phrase from the patterns

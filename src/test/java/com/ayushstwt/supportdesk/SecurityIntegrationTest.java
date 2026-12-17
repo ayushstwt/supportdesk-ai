@@ -99,6 +99,7 @@ class SecurityIntegrationTest {
                 "PUT " + T + "/prompt-config", "GET " + T + "/prompt-config",
                 "POST " + T + "/sessions", "GET " + T + "/sessions", "GET " + T + "/sessions/{sessionId}",
                 "POST " + T + "/sessions/{sessionId}/messages", "GET " + T + "/sessions/{sessionId}/messages",
+                "POST " + T + "/sessions/{sessionId}/messages/stream",
                 "POST " + T + "/sessions/{sessionId}/close",
                 "GET " + T + "/usage/today",
                 "GET " + T + "/analytics/summary", "GET " + T + "/analytics/daily");

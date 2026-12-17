@@ -14,6 +14,8 @@ final class AdvisorOrder {
     static final int USAGE = Ordered.HIGHEST_PRECEDENCE + 250;
     /** Inside the memory advisor, where the prompt includes the history. */
     static final int PROMPT_SIZE = Ordered.HIGHEST_PRECEDENCE + 1100;
+    /** Innermost: decides whether a streamed reply is complete before the memory advisor stores it. */
+    static final int STREAM_GATE = Ordered.HIGHEST_PRECEDENCE + 1200;
 
     private AdvisorOrder() {
     }

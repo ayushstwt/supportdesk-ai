@@ -13,6 +13,8 @@ public interface AuditSummary {
 
     long getProviderErrorCount();
 
+    long getClientCancelledCount();
+
     Double getSuccessRate();
 
     long getPromptTokens();

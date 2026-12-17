@@ -155,13 +155,14 @@ change the database, and the application can then no longer connect.
 | `GET /api/v1/tenants/{tenantId}/sessions` | List sessions, optionally by `status` and `customerRef` |
 | `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}` | Get a session |
 | `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Send a message with conversation memory |
+| `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages/stream` | The same, with the reply as a stream |
 | `GET /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages` | Message history, oldest first |
 | `POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/close` | Close a session |
 | `GET /api/v1/tenants/{tenantId}/usage/today` | Tokens used today, limit and remaining |
 | `GET /api/v1/tenants/{tenantId}/analytics/summary` | Totals for a range of days |
 | `GET /api/v1/tenants/{tenantId}/analytics/daily` | One entry per day |
 
-A chat `message` may be at most 4000 characters, on both the stateless and the session endpoint.
+A chat `message` may be at most 4000 characters, on every chat endpoint.
 
 Every endpoint needs a key, see [Access control](#access-control).
 
@@ -290,6 +291,102 @@ again. If the application stops during a call, that message stays without a repl
 Keep the lease longer than the model call can take, including retries. The window limits the number of
 messages, not tokens, so long conversations make larger requests.
 
+### Streaming replies
+
+`POST /api/v1/tenants/{tenantId}/sessions/{sessionId}/messages/stream` takes the same body as `/messages`
+and answers with server-sent events (`text/event-stream`) while the model is writing.
+
+| Event | Data | When |
+|---|---|---|
+| `token` | `{"text"}` | The next piece of the reply, many times |
+| `done` | `{"knowledgeEntriesUsed", "knowledgeTokensEstimated", "knowledgeTruncated", "promptTokens", "completionTokens", "tokensEstimated"}` | Once, when the reply is complete and stored |
+| `error` | `{"errorCode", "message"}` | Once, instead of `done` |
+
+```text
+event:token
+data: {"text":"We are "}
+
+event:token
+data: {"text":"open until 6pm."}
+
+event:done
+data: {"knowledgeEntriesUsed":1,"knowledgeTokensEstimated":12,"knowledgeTruncated":false,"promptTokens":245,"completionTokens":46,"tokensEstimated":false}
+```
+
+The stream closes after `done` or `error`. If it closes without either, the connection was lost. Lines that
+start with a colon are comments that keep the connection open; ignore them. `tokensEstimated` is `true`
+when the provider sent no token counts.
+
+A message that is refused before the model is called gets the usual JSON error and status instead of a
+stream, for example `400` `E007`, `409` `E012` or `429` `E006`. From then on the status is `200`, and
+failures arrive as an `error` event:
+
+| Code | Meaning |
+|---|---|
+| `E008` | The provider failed, or the reply broke off |
+| `E017` | The reply took longer than the maximum duration |
+
+PowerShell. `-N` makes curl show each event at once:
+
+```powershell
+$url = "http://localhost:8080/api/v1/tenants/1/sessions/<session id>/messages/stream"
+'{"message":"What are your opening hours?"}' |
+  curl.exe -N -X POST $url -H "X-API-Key: <tenant key>" -H "Content-Type: application/json" --data-binary "@-"
+```
+
+JavaScript. `EventSource` does not work here, because it cannot send the key header or a body. Run this on
+your server, since the key must not reach a browser:
+
+```javascript
+const response = await fetch(url, {
+  method: "POST",
+  headers: { "X-API-Key": tenantKey, "Content-Type": "application/json" },
+  body: JSON.stringify({ message: "What are your opening hours?" }),
+});
+if (!response.ok) {
+  throw new Error((await response.json()).errorCode);
+}
+
+const decoder = new TextDecoder();
+let buffer = "";
+for await (const chunk of response.body) {
+  buffer += decoder.decode(chunk, { stream: true });
+  const blocks = buffer.split("\n\n");
+  buffer = blocks.pop(); // May be incomplete
+  for (const block of blocks) {
+    const event = block.match(/^event:(.*)$/m)?.[1];
+    const data = block.match(/^data:(.*)$/m)?.[1];
+    if (!event) continue; // A comment
+    const body = JSON.parse(data);
+    if (event === "token") process.stdout.write(body.text);
+    if (event === "error") throw new Error(body.errorCode);
+  }
+}
+```
+
+**When a reply is not completed.** If the provider fails, the time runs out or the client disconnects, the
+partial reply is discarded together with its question, so the history never holds half a turn. Send the
+message again. The tokens used until then still count. If the model had already finished, the turn is kept,
+even if the client did not receive `done`; the message history shows it.
+
+**Proxies.** A proxy that buffers responses holds the events back. The response carries
+`X-Accel-Buffering: no`, which nginx honours; switch buffering off yourself in others. Do not compress
+`text/event-stream`, and keep the proxy's read timeout longer than the keep-alive interval.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SUPPORTDESK_STREAM_MAX_DURATION` | `90s` | Longest time for one reply. Must be shorter than the message lease, or the application does not start |
+| `SUPPORTDESK_STREAM_KEEP_ALIVE_INTERVAL` | `10s` | Pause between keep-alive comments |
+
+Known limits:
+
+- A disconnect is noticed only when something is written, so it can take until the next token or two
+  keep-alive comments. Until then the session is busy (`E012`).
+- A stream cannot be resumed.
+- A restart gives running replies 30 seconds to finish, then cuts them off.
+- Token counts of a cancelled reply are estimates and leave out reasoning tokens.
+- Personal data is masked in the question, not in the reply.
+
 ### Upgrading Spring AI
 
 Keep the Spring AI version pinned. The `ai_session`, `ai_session_index` and `ai_session_event` tables are
@@ -299,7 +396,7 @@ and add a new migration for any difference.
 
 ## Safety, limits and audit
 
-Both chat endpoints run the same checks before the model is called: guardrail, then personal data
+All chat endpoints run the same checks before the model is called: guardrail, then personal data
 masking, then the usage limit.
 
 ### Guardrail
@@ -381,6 +478,7 @@ How to read the numbers:
   between the two nearest values.
 - `rateLimitedCount` covers only the tenant's plan limit. Rate limiting by the provider counts under
   `providerErrorCount`.
+- `clientCancelledCount` counts streamed replies that the client left. They lower `successRate`.
 - `sessionsStarted` counts sessions created in the range, whether or not a message was sent.
 
 In `daily`, `usage` is the day's usage record, or `null` if there is none. Audit and usage counts can

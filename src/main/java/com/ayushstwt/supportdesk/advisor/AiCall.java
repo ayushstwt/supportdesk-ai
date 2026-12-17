@@ -1,6 +1,8 @@
 package com.ayushstwt.supportdesk.advisor;
 
 import com.ayushstwt.supportdesk.entity.AuditAction;
+import java.util.concurrent.atomic.AtomicReference;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.ai.chat.client.ChatClientRequest;
@@ -20,10 +22,19 @@ public class AiCall {
     private final Long sessionId;
     private final AuditAction action;
 
-    private int piiMaskedCount;
-    private int estimatedPromptTokens;
-    private int promptTokens;
-    private int completionTokens;
+    // Volatile, because a stream ends on another thread than the one it started on
+    private volatile int piiMaskedCount;
+    private volatile int estimatedPromptTokens;
+    private volatile int promptTokens;
+    private volatile int completionTokens;
+    /** True when the provider sent no token counts. */
+    private volatile boolean tokensEstimated;
+
+    /** Streamed calls only: true once every check has passed and the model is about to be called. */
+    @Setter(AccessLevel.NONE)
+    private volatile boolean admitted;
+    @Getter(AccessLevel.NONE)
+    private final AtomicReference<StreamEnding> ending = new AtomicReference<>();
 
     private AiCall(Long tenantId, Long sessionId, AuditAction action) {
         this.tenantId = tenantId;
@@ -37,6 +48,20 @@ public class AiCall {
 
     public static AiCall inSession(Long tenantId, Long sessionId) {
         return new AiCall(tenantId, sessionId, AuditAction.CHAT_SESSION);
+    }
+
+    void admit() {
+        admitted = true;
+    }
+
+    /** Decides how a streamed call ends. Returns false when that was decided before. */
+    public boolean tryEnd(StreamEnding how) {
+        return ending.compareAndSet(null, how);
+    }
+
+    /** How the streamed call ended, or null while it is running. */
+    public StreamEnding getEnding() {
+        return ending.get();
     }
 
     static AiCall of(ChatClientRequest request) {

@@ -71,12 +71,13 @@ class AnalyticsIntegrationTest {
                 .andExpect(jsonPath("$.status").value("success"))
                 .andExpect(jsonPath("$.data.from").value("2026-03-01"))
                 .andExpect(jsonPath("$.data.to").value("2026-03-04"))
-                .andExpect(jsonPath("$.data.totalRequests").value(8))
+                .andExpect(jsonPath("$.data.totalRequests").value(9))
                 .andExpect(jsonPath("$.data.successCount").value(4))
                 .andExpect(jsonPath("$.data.blockedByGuardrailCount").value(2))
                 .andExpect(jsonPath("$.data.rateLimitedCount").value(1))
                 .andExpect(jsonPath("$.data.providerErrorCount").value(1))
-                .andExpect(jsonPath("$.data.successRate").value(0.5))
+                .andExpect(jsonPath("$.data.clientCancelledCount").value(1))
+                .andExpect(jsonPath("$.data.successRate").value(0.4444))
                 .andExpect(jsonPath("$.data.promptTokens").value(100))
                 .andExpect(jsonPath("$.data.completionTokens").value(40))
                 .andExpect(jsonPath("$.data.totalTokens").value(140))
@@ -115,7 +116,7 @@ class AnalyticsIntegrationTest {
                 .andExpect(jsonPath("$.data[2].usage").isEmpty())
                 // A day with calls, but none that succeeded
                 .andExpect(jsonPath("$.data[3].date").value("2026-03-04"))
-                .andExpect(jsonPath("$.data[3].requests").value(1))
+                .andExpect(jsonPath("$.data[3].requests").value(2))
                 .andExpect(jsonPath("$.data[3].averageLatencyMs").isEmpty());
     }
 
@@ -271,8 +272,8 @@ class AnalyticsIntegrationTest {
 
         assertThat(keys(summary, "$")).containsExactlyInAnyOrder("status", "message", "data", "timestamp");
         assertThat(keys(summary, "$.data")).containsExactlyInAnyOrder("from", "to", "totalRequests", "successCount",
-                "blockedByGuardrailCount", "rateLimitedCount", "providerErrorCount", "successRate", "promptTokens",
-                "completionTokens", "totalTokens", "averageLatencyMs", "p95LatencyMs", "piiMaskedTotal",
+                "blockedByGuardrailCount", "rateLimitedCount", "providerErrorCount", "clientCancelledCount", "successRate",
+                "promptTokens", "completionTokens", "totalTokens", "averageLatencyMs", "p95LatencyMs", "piiMaskedTotal",
                 "sessionsStarted");
         assertThat(keys(daily, "$")).containsExactlyInAnyOrder("status", "message", "data", "timestamp");
         for (int day = 0; day < 4; day++) {
@@ -381,6 +382,7 @@ class AnalyticsIntegrationTest {
         audit(tenantId, "2026-03-03T10:00:00Z", "SUCCESS", 25, 10, 300, 0);
         audit(tenantId, "2026-03-03T11:00:00Z", "RATE_LIMITED", 0, 0, 2, 2);
         audit(tenantId, "2026-03-03T12:00:00Z", "PROVIDER_ERROR", 0, 0, 30000, 3);
+        audit(tenantId, "2026-03-04T10:00:00Z", "CLIENT_CANCELLED", 0, 0, 50, 0);
         audit(tenantId, "2026-03-04T23:59:59Z", "BLOCKED_GUARDRAIL", 0, 0, 1, 0);
         audit(tenantId, "2026-03-05T00:00:00Z", "SUCCESS", 900, 900, 9000, 9);
         session(tenantId, "2026-02-28T23:59:59Z");

@@ -5,6 +5,7 @@ import com.ayushstwt.supportdesk.exception.AiRateLimitException;
 import com.ayushstwt.supportdesk.exception.BaseException;
 import com.ayushstwt.supportdesk.exception.ServiceException;
 import com.openai.errors.RateLimitException;
+import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
 import org.springframework.util.StringUtils;
 
@@ -18,18 +19,27 @@ final class LlmCalls {
         String reply;
         try {
             reply = call.get();
-        } catch (BaseException e) {
-            // Our own refusals, such as a blocked message or a used up limit, keep their code
-            throw e;
-        } catch (RateLimitException e) {
-            throw new AiRateLimitException(retryAfter(e), e);
         } catch (RuntimeException e) {
-            throw new ServiceException(ErrorMessages.E008, e);
+            throw toApplicationError(e);
         }
         if (!StringUtils.hasText(reply)) {
             throw new ServiceException(ErrorMessages.E008);
         }
         return reply;
+    }
+
+    static BaseException toApplicationError(Throwable failure) {
+        return switch (unwrap(failure)) {
+            // Our own refusals, such as a blocked message or a used up limit, keep their code
+            case BaseException e -> e;
+            case RateLimitException e -> new AiRateLimitException(retryAfter(e), e);
+            case Throwable e -> new ServiceException(ErrorMessages.E008, e);
+        };
+    }
+
+    /** Asynchronous calls wrap their failure. */
+    static Throwable unwrap(Throwable failure) {
+        return failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
     }
 
     // Only a delay in seconds or an HTTP date is passed on to the client

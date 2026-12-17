@@ -20,7 +20,8 @@ public enum ErrorMessages {
     E013(HttpStatus.UNAUTHORIZED, "Authentication required or API key invalid"),
     E014(HttpStatus.FORBIDDEN, "Not allowed to access this tenant"),
     // E015 is retired and must not be reused
-    E016(HttpStatus.NOT_FOUND, "API key with id %s not found");
+    E016(HttpStatus.NOT_FOUND, "API key with id %s not found"),
+    E017(HttpStatus.GATEWAY_TIMEOUT, "The reply took too long");
 
     private final HttpStatus httpStatus;
     private final String message;

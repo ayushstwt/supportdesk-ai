@@ -75,8 +75,8 @@ public final class OpenApiExamples {
     public static final String ANALYTICS_SUMMARY = """
             {"status":"success","message":"Analytics summary retrieved successfully",
              "data":{"from":"2026-12-10","to":"2026-12-16","totalRequests":40,"successCount":34,
-              "blockedByGuardrailCount":3,"rateLimitedCount":1,"providerErrorCount":2,"successRate":0.85,
-              "promptTokens":18200,"completionTokens":4100,"totalTokens":22300,"averageLatencyMs":812.4,
+              "blockedByGuardrailCount":3,"rateLimitedCount":1,"providerErrorCount":2,"clientCancelledCount":0,
+              "successRate":0.85,"promptTokens":18200,"completionTokens":4100,"totalTokens":22300,"averageLatencyMs":812.4,
               "p95LatencyMs":1630.5,"piiMaskedTotal":5,"sessionsStarted":12},
              "timestamp":"2026-12-16T10:15:30Z"}""";
 
@@ -93,6 +93,28 @@ public final class OpenApiExamples {
             {"status":"error","message":"Validation failed","errorCode":"E005","data":null,
              "errors":[{"field":"from","message":"must not be after to"}],
              "path":"/api/v1/tenants/1/analytics/summary","timestamp":"2026-12-16T10:15:30Z"}""";
+
+    public static final String STREAM_DONE = """
+            event:token
+            data: {"text":"We are "}
+
+            event:token
+            data: {"text":"open until 6pm."}
+
+            event:done
+            data: {"knowledgeEntriesUsed":3,"knowledgeTokensEstimated":120,"knowledgeTruncated":false,\
+            "promptTokens":245,"completionTokens":46,"tokensEstimated":false}
+
+            """;
+
+    public static final String STREAM_ERROR = """
+            event:token
+            data: {"text":"We are "}
+
+            event:error
+            data: {"errorCode":"E008","message":"AI provider is unavailable"}
+
+            """;
 
     private OpenApiExamples() {
     }

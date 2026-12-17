@@ -68,8 +68,9 @@ public class SecurityConfig {
                 .addFilterBefore(new ApiKeyFilter(apiKeyService, properties.adminApiKey()),
                         UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(requests -> {
-                    // Lets an error response be rendered without being turned into a 401
-                    requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
+                    // The container's own follow-ups to a request that was already checked: rendering an
+                    // error without turning it into a 401, and finishing a stream
+                    requests.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll();
                     requests.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll();
                     if (docsPublic) {
                         requests.requestMatchers(HttpMethod.GET, DOCS).permitAll();

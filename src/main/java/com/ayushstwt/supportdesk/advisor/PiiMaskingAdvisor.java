@@ -6,7 +6,10 @@ import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 
 /**
  * Masks the customer's message before the model and the memory advisor see it. The system prompt and
@@ -14,21 +17,30 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class PiiMaskingAdvisor implements CallAdvisor {
+public class PiiMaskingAdvisor implements CallAdvisor, StreamAdvisor {
 
     private final PiiMasker masker;
 
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+        return chain.nextCall(masked(request));
+    }
+
+    @Override
+    public Flux<ChatClientResponse> adviseStream(ChatClientRequest request, StreamAdvisorChain chain) {
+        return chain.nextStream(masked(request));
+    }
+
+    private ChatClientRequest masked(ChatClientRequest request) {
         PiiMasker.Result result = masker.mask(request.prompt().getUserMessage().getText());
         if (result.count() == 0) {
-            return chain.nextCall(request);
+            return request;
         }
         AiCall.of(request).setPiiMaskedCount(result.count());
-        return chain.nextCall(request.mutate()
+        return request.mutate()
                 .prompt(request.prompt()
                         .augmentUserMessage(message -> message.mutate().text(result.text()).build()))
-                .build());
+                .build();
     }
 
     @Override

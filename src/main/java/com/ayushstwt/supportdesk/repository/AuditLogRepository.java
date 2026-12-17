@@ -31,6 +31,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
                    count(*) filter (where outcome = 'BLOCKED_GUARDRAIL') as blocked_by_guardrail_count,
                    count(*) filter (where outcome = 'RATE_LIMITED') as rate_limited_count,
                    count(*) filter (where outcome = 'PROVIDER_ERROR') as provider_error_count,
+                   count(*) filter (where outcome = 'CLIENT_CANCELLED') as client_cancelled_count,
                    round(cast(count(*) filter (where outcome = 'SUCCESS') as numeric) / nullif(count(*), 0), 4)
                        as success_rate,
                    coalesce(sum(prompt_tokens), 0) as prompt_tokens,

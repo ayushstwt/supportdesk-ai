@@ -12,6 +12,7 @@ public record AnalyticsSummaryResponse(
         @Schema(example = "3") long blockedByGuardrailCount,
         @Schema(example = "1", description = "Refused by the plan's daily limit") long rateLimitedCount,
         @Schema(example = "2", description = "Includes rate limiting by the provider") long providerErrorCount,
+        @Schema(example = "0", description = "The client left during a streamed reply") long clientCancelledCount,
         @Schema(example = "0.85", description = "0 to 1; null without requests") Double successRate,
         @Schema(example = "18200") long promptTokens,
         @Schema(example = "4100") long completionTokens,
@@ -26,8 +27,8 @@ public record AnalyticsSummaryResponse(
                                                 long sessionsStarted) {
         return new AnalyticsSummaryResponse(from, to, audit.getTotalRequests(), audit.getSuccessCount(),
                 audit.getBlockedByGuardrailCount(), audit.getRateLimitedCount(), audit.getProviderErrorCount(),
-                audit.getSuccessRate(), audit.getPromptTokens(), audit.getCompletionTokens(),
-                audit.getPromptTokens() + audit.getCompletionTokens(), audit.getAverageLatencyMs(),
-                audit.getP95LatencyMs(), audit.getPiiMaskedTotal(), sessionsStarted);
+                audit.getClientCancelledCount(), audit.getSuccessRate(), audit.getPromptTokens(),
+                audit.getCompletionTokens(), audit.getPromptTokens() + audit.getCompletionTokens(),
+                audit.getAverageLatencyMs(), audit.getP95LatencyMs(), audit.getPiiMaskedTotal(), sessionsStarted);
     }
 }

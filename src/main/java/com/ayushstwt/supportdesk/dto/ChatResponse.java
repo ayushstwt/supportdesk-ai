@@ -9,4 +9,10 @@ public record ChatResponse(
         @Schema(example = "false", description = "true when some entries did not fit the token budget")
         boolean knowledgeTruncated
 ) {
+
+    // Frameworks log objects at debug level, and messages must not be logged
+    @Override
+    public String toString() {
+        return "ChatResponse[hidden]";
+    }
 }

@@ -8,4 +8,10 @@ public record ChatRequest(
         @Schema(example = "What are your opening hours?")
         @NotBlank @Size(max = 4000) String message
 ) {
+
+    // Frameworks log objects at debug level, and messages must not be logged
+    @Override
+    public String toString() {
+        return "ChatRequest[hidden]";
+    }
 }
