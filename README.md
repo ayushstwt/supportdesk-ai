@@ -124,14 +124,25 @@ database that `compose.yaml` starts for development.
    $created.data.apiKey.key
    ```
 
-5. Chat with the tenant key:
+5. Add some knowledge with the tenant key:
 
    ```powershell
    $headers = @{ "X-API-Key" = $created.data.apiKey.key }
-   $chat = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/tenants/$($created.data.id)/chat" `
-     -Headers $headers -ContentType "application/json" -Body '{"message":"What can you help me with?"}'
+   $tenant = "http://localhost:8080/api/v1/tenants/$($created.data.id)"
+   Invoke-RestMethod -Method Post -Uri "$tenant/knowledge" -Headers $headers -ContentType "application/json" `
+     -Body '{"title":"Opening hours","content":"We are open Monday to Friday, 9am to 6pm.","category":"general"}'
+   ```
+
+6. Ask a question that it answers:
+
+   ```powershell
+   $chat = Invoke-RestMethod -Method Post -Uri "$tenant/chat" -Headers $headers `
+     -ContentType "application/json" -Body '{"message":"Are you open on Saturday?"}'
    $chat.data.reply
    ```
+
+Swagger UI is off in this setup. To use it, set `SUPPORTDESK_DOCS_PUBLIC=true` in `.env`, run the `up` command
+again and open http://localhost:8080/swagger-ui.html.
 
 Stop, keeping the data:
 
@@ -456,10 +467,17 @@ failures arrive as an `error` event:
 | `E008` | The provider failed, or the reply broke off |
 | `E017` | The reply took longer than the maximum duration |
 
-PowerShell. `-N` makes curl show each event at once:
+PowerShell. Start a session first; `customerRef` is your own reference for the customer:
 
 ```powershell
-$url = "http://localhost:8080/api/v1/tenants/1/sessions/<session id>/messages/stream"
+$session = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/tenants/1/sessions" `
+  -Headers @{ "X-API-Key" = "<tenant key>" } -ContentType "application/json" -Body '{"customerRef":"customer-42"}'
+```
+
+Then send a message. `-N` makes curl show each event at once:
+
+```powershell
+$url = "http://localhost:8080/api/v1/tenants/1/sessions/$($session.data.sessionId)/messages/stream"
 '{"message":"What are your opening hours?"}' |
   curl.exe -N -X POST $url -H "X-API-Key: <tenant key>" -H "Content-Type: application/json" --data-binary "@-"
 ```
@@ -609,7 +627,7 @@ audit rows back.
 "Top questions" is intentionally not provided, because message text is not stored in the audit log.
 Analytics never return messages, prompts, replies, customer references or session ids.
 
-### Production notes
+## Production notes
 
 - Run it behind HTTPS. The container serves plain HTTP, and the keys travel in headers.
 - Keep the database port closed. `compose.full.yaml` does not publish it.
@@ -631,7 +649,7 @@ call Groq and need no key. On Linux and macOS, use `sh ./mvnw clean verify`.
 
 ```text
 src/main/java/com/ayushstwt/supportdesk
-├── advisor      The advisor chain: audit, guardrail, masking, usage, stream gate
+├── advisor      The advisor chain: audit, guardrail, masking, usage, prompt size, stream gate
 ├── ai           The only code that talks to Spring AI's ChatClient and Groq
 ├── config       Settings, Swagger and bean definitions
 ├── constants    Error codes

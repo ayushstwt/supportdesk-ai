@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] `./mvnw clean verify` passes
+- [ ] `sh ./mvnw clean verify` passes (`.\mvnw clean verify` on Windows)
 - [ ] New behavior has tests
 - [ ] README and API examples match the change
 - [ ] Database changes are a new Flyway migration
